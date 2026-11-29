@@ -20,6 +20,7 @@ import { parseApache } from './parsers/apache';
 import { parseTitle, isGroupingFolder } from './parsers/title';
 import type { DirectoryEntry } from '../../shared/types';
 import { fetchText } from '../utils/http';
+import { logger } from '../utils/logger';
 
 export interface ScanStatus {
   running: boolean;
@@ -68,6 +69,11 @@ interface PendingMovie {
   scanId: number;
 }
 
+interface PendingDir {
+  href: string;
+  mtime: number;
+}
+
 const MAX_CONCURRENT = 4;
 const PROGRESS_INTERVAL = 50;
 const MAX_DEPTH = 10;
@@ -86,6 +92,11 @@ const CATEGORY_ALIASES: Record<string, string> = {
 function normalizeCategory(name: string | null): string | null {
   if (!name) return null;
   return CATEGORY_ALIASES[name.trim()] ?? name;
+}
+
+/** One failed directory is enough to make the stale-title sweep unsafe. */
+export function shouldSkipSweep(failedDirs: number): boolean {
+  return failedDirs > 0;
 }
 
 class CrawlerService extends EventEmitter {
@@ -160,6 +171,7 @@ class CrawlerService extends EventEmitter {
     
     let added = 0;
     let updated = 0;
+    let failedDirs = 0;
     
     // Detect format if unknown
     let format = source.format;
@@ -175,6 +187,7 @@ class CrawlerService extends EventEmitter {
     const queue: QueueItem[] = [{ href: source.base_url, depth: 0, category: null }];
     const visited = new Set<string>();
     const pendingMovies: PendingMovie[] = [];
+    const pendingDirs: PendingDir[] = [];
     
     // Semaphore for concurrent fetches
     let activeCount = 0;
@@ -194,7 +207,7 @@ class CrawlerService extends EventEmitter {
       this.checkAbort();
       
       // Fill up to MAX_CONCURRENT workers
-      const batch: Promise<void>[] = [];
+      const batch: Promise<boolean>[] = [];
       while (queue.length > 0 && activeCount < MAX_CONCURRENT) {
         const item = queue.shift()!;
         if (visited.has(item.href)) continue;
@@ -202,12 +215,17 @@ class CrawlerService extends EventEmitter {
         
         await semaphore.acquire();
         batch.push(this.processDirectory(
-          item, source, format, scanId, queue, pendingMovies, db, semaphore
+          item, source, format, scanId, queue, pendingMovies, pendingDirs, db, semaphore
         ));
       }
       
       if (batch.length > 0) {
-        await Promise.allSettled(batch);
+        const results = await Promise.allSettled(batch);
+        for (const result of results) {
+          if (result.status === 'rejected' || result.value === false) failedDirs++;
+        }
+        // The last batch can finish after the loop's own abort check ran.
+        this.checkAbort();
       } else if (activeCount > 0) {
         // Wait for active workers
         await new Promise(r => setTimeout(r, 50));
@@ -222,16 +240,38 @@ class CrawlerService extends EventEmitter {
     added = insertResult.added;
     updated = insertResult.updated;
 
-    // Mark-and-sweep: remove movies not seen in this scan
-    const removed = this.removeStaleMovies(db, source.id, scanId);
+    const upsertDir = db.prepare(`
+      INSERT INTO dirs (href, source_id, mtime) VALUES (?, ?, ?)
+      ON CONFLICT(href) DO UPDATE SET mtime = excluded.mtime
+    `);
+    const commitDirs = db.transaction((dirs: PendingDir[]) => {
+      for (const dir of dirs) upsertDir.run(dir.href, source.id, dir.mtime);
+    });
+    commitDirs(pendingDirs);
 
-    // Update source metadata
-    db.prepare(`
-      UPDATE sources 
-      SET last_scan_at = strftime('%s', 'now'), 
-          last_scan_count = ?
-      WHERE id = ?
-    `).run(this.status.discovered, source.id);
+    // Mark-and-sweep only when every directory was listed. Anything under a
+    // failed subtree keeps its old scan_id; sweeping it would cascade-delete
+    // progress, watchlist and favorites along with the movie rows.
+    let removed = 0;
+    if (shouldSkipSweep(failedDirs)) {
+      logger.warn('Skipping stale-title sweep after failed directories', {
+        sourceId: source.id,
+        failedDirs,
+      });
+    } else {
+      removed = this.removeStaleMovies(db, source.id, scanId);
+    }
+
+    // A partial scan is not a successful scan. Keep the previous timestamp so
+    // the Settings screen does not report full coverage it did not achieve.
+    if (failedDirs === 0) {
+      db.prepare(`
+        UPDATE sources
+        SET last_scan_at = strftime('%s', 'now'),
+            last_scan_count = ?
+        WHERE id = ?
+      `).run(this.status.discovered, source.id);
+    }
 
     return {
       sourceId: source.id,
@@ -249,9 +289,10 @@ class CrawlerService extends EventEmitter {
     scanId: number,
     queue: QueueItem[],
     pendingMovies: PendingMovie[],
+    pendingDirs: PendingDir[],
     db: Database.Database,
     semaphore: { release: () => void }
-  ): Promise<void> {
+  ): Promise<boolean> {
     try {
       this.status.currentPath = item.href.replace(source.base_url, '/');
       
@@ -259,8 +300,13 @@ class CrawlerService extends EventEmitter {
       try {
         html = await this.fetchWithRetry(item.href);
       } catch (error) {
-        // Network error, skip this directory
-        return;
+        // A failed subtree must block the sweep. Its movies keep their old
+        // scan_id, so deleting them here would look like legitimate removal.
+        logger.warn('Directory fetch failed', {
+          href: item.href,
+          error: (error as Error).message,
+        });
+        return false;
       }
 
       const entries = this.parseEntries(format, item.href, html);
@@ -270,13 +316,24 @@ class CrawlerService extends EventEmitter {
       
       // Check if directory changed since last scan
       const cachedDir = db.prepare('SELECT mtime FROM dirs WHERE href = ?').get(item.href) as { mtime: number } | undefined;
+
+      // A populated directory that suddenly parses to zero entries is more
+      // likely a challenge page or a changed listing than a genuine removal.
+      // Record mtime 0 so the next clean scan can still sweep it.
+      if (entries.length === 0 && cachedDir && cachedDir.mtime > 0) {
+        logger.warn('Directory listing became empty; stale-title sweep will be skipped', {
+          href: item.href,
+        });
+        pendingDirs.push({ href: item.href, mtime: 0 });
+        return false;
+      }
+
       const dirChanged = !cachedDir || cachedDir.mtime !== dirMtime;
       
-      // Update dirs table
-      db.prepare(`
-        INSERT INTO dirs (href, source_id, mtime) VALUES (?, ?, ?)
-        ON CONFLICT(href) DO UPDATE SET mtime = excluded.mtime
-      `).run(item.href, source.id, dirMtime);
+      // Commit the watermark only after the walk finishes. Persisting it here
+      // would let an aborted scan mark titles as current before they are
+      // inserted, so later scans would never discover them.
+      pendingDirs.push({ href: item.href, mtime: dirMtime });
 
       this.status.scanned++;
 
@@ -339,6 +396,7 @@ class CrawlerService extends EventEmitter {
       }
 
       this.maybeEmitProgress();
+      return true;
     } finally {
       semaphore.release();
     }

@@ -19,6 +19,23 @@ const DEFAULT_RETRIES = 2;
 const DEFAULT_RETRY_DELAY = 1000; // 1 second
 
 /**
+ * A response status that another attempt cannot fix. Callers must never parse
+ * the body of such a response: directory listings are parsed from HTML, so an
+ * error page would read as an empty listing.
+ */
+export class HttpStatusError extends Error {
+  readonly status: number;
+  readonly url: string;
+
+  constructor(status: number, url: string) {
+    super(`HTTP ${status}`);
+    this.name = 'HttpStatusError';
+    this.status = status;
+    this.url = url;
+  }
+}
+
+/**
  * Fetch with timeout and retry support
  */
 export async function fetchWithRetry(
@@ -54,8 +71,16 @@ export async function fetchWithRetry(
     try {
       const response = await fetch(url, { signal: timeoutController.signal, headers });
 
-      if (!response.ok && response.status >= 500 && attempt < retries) {
-        throw new Error(`HTTP ${response.status}`);
+      if (!response.ok) {
+        // Server errors and rate limits can clear on another attempt. Other
+        // 4xx statuses (missing path, forbidden) will not. Either way the
+        // response body is never handed to callers.
+        const retryable = response.status === 408 || response.status === 429
+          || response.status >= 500;
+        if (retryable && attempt < retries) {
+          throw new Error(`HTTP ${response.status}`);
+        }
+        throw new HttpStatusError(response.status, url);
       }
 
       return response;
@@ -64,6 +89,11 @@ export async function fetchWithRetry(
 
       // Cancellation is deliberate; never retry it.
       if (signal?.aborted) {
+        throw error;
+      }
+
+      // A final status is already decided; retrying would only hide it.
+      if (error instanceof HttpStatusError) {
         throw error;
       }
 

@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Unit tests for shared Home rail deduplication.
 - Frosted-glass tokens and reusable glass surfaces for navigation, search and dialogs.
 - Evidence-based Picked for You and thematic editorial rails built from cached library metadata.
+- Unit tests for HTTP error handling, scan sweep safety and migration replay.
 
 ### Changed
 
@@ -33,6 +34,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed Escape double-navigation from More Info and removed synthetic editorial routes that opened empty categories.
 - Capped Picked for You and editorial rails and stopped loading skeletons from collapsing after metadata resolves.
 - Prevented stacked backdrop blur when overlays nest.
+- Rejected non-OK HTTP responses so directory error pages are not parsed as empty listings, while retrying 408 and 429.
+- Skipped the stale-title sweep when any directory fails or a populated listing becomes empty, preventing cascade loss of progress, watchlist entries and favorites.
+- Committed directory mtime watermarks only after a completed scan, so a cancelled scan cannot hide newly discovered titles.
+- Made migrations transactional and the v2 `logo_url` column addition idempotent.
 
 ## [0.4.6] - 2026-11-28
 

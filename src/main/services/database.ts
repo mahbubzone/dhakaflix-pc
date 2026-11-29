@@ -210,7 +210,10 @@ export function runMigrations(database: Database.Database): void {
     {
       // v0.2.0: Cinemeta title logos. Existing databases keep their metadata.
       version: 2,
-      sql: `ALTER TABLE metadata ADD COLUMN logo_url TEXT;`,
+      sql: '',
+      after: (database) => {
+        addColumnIfMissing(database, 'metadata', 'logo_url', 'TEXT');
+      },
     },
     {
       // v0.3.0: Cinemeta trending catalog cache. Additive; no existing rows change.
@@ -268,11 +271,16 @@ export function runMigrations(database: Database.Database): void {
   ];
 
   for (const migration of migrations) {
-    if (migration.version > currentVersion) {
-      database.exec(migration.sql);
+    if (migration.version <= currentVersion) continue;
+
+    // DDL and the version bump must commit together. A crash between the two
+    // would replay a non-idempotent statement and block startup forever.
+    const apply = database.transaction(() => {
+      if (migration.sql.trim()) database.exec(migration.sql);
       migration.after?.(database);
       database.pragma(`user_version = ${migration.version}`);
-    }
+    });
+    apply();
   }
 }
 
