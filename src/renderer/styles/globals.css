@@ -40,6 +40,11 @@
   --color-surface-3: #29323E;
   --color-glass: rgba(22, 28, 36, 0.76);
   --color-glass-strong: rgba(22, 28, 36, 0.88);
+  /* Genuine frosted glass: cool translucent tint plus a real blur. */
+  --color-glass-tint: rgba(25, 31, 40, 0.62);
+  --color-highlight: rgba(255, 255, 255, 0.10);
+  --shadow-glass-soft: 0 8px 30px rgba(0, 0, 0, 0.28);
+  --blur-glass: 20px;
 
   /* Text */
   --color-text-primary: #F3F5F8;
@@ -71,6 +76,8 @@
   --color-accent-pressed: #D9273D;
   --color-accent-subtle: rgba(254, 48, 71, 0.12);
   --color-accent-border: rgba(254, 48, 71, 0.28);
+  /* Neutral primary action surface: off-white by default, pure white on hover. */
+  --color-action-hover: #FFFFFF;
 
   /* Semantic (colour only) */
   --color-success: #43C995;
@@ -105,7 +112,7 @@
   --shadow-3: 0 24px 56px rgba(0, 0, 0, 0.52);
   --shadow-glass: 0 8px 24px rgba(0, 0, 0, 0.28);
 
-  /* Blur (hard cap 16px) */
+  /* Blur: nav glass 20px, overlay glass 12–16px (refinement spec 16–24px nav) */
   --blur-subtle: 8px;
   --blur-medium: 12px;
   --blur-strong: 16px;
@@ -345,11 +352,22 @@ button:focus:not(:focus-visible) {
   }
 }
 
+/* Watchlist uses the same shared page padding and filter geometry as Category.
+ * These rules stay here so no per-view override can drift out of sync. */
 @media (max-width: 960px) {
   .content > .category,
+  .content > .mylist,
   .content > .search,
   .content > .settings {
     padding: 24px 18px 70px;
+  }
+}
+
+@media (min-width: 1700px) {
+  .content > .category .filterbar,
+  .content > .mylist .filterbar {
+    max-width: 1480px;
+    margin-inline: auto;
   }
 }
 
@@ -388,19 +406,21 @@ button:focus:not(:focus-visible) {
   outline-offset: var(--outline-focus-offset);
 }
 
-/* D4: dark label on red passes AA; white text on #FE3047 does not. */
+/* Neutral primary action: soft off-white surface, dark label and dark icon. */
 .btn--primary {
-  background-color: var(--color-accent);
+  background-color: var(--color-text-primary);
   border-color: transparent;
   color: var(--color-bg);
 }
 
 .btn--primary:hover:not(:disabled) {
-  background-color: var(--color-accent-hover);
+  background-color: var(--color-action-hover);
+  color: var(--color-bg);
 }
 
 .btn--primary:active:not(:disabled) {
-  background-color: var(--color-accent-pressed);
+  background-color: var(--color-text-secondary);
+  color: var(--color-bg);
 }
 
 .btn--secondary {
@@ -468,7 +488,7 @@ button:focus:not(:focus-visible) {
 }
 
 .input:focus {
-  border-color: var(--color-accent-border);
+  border-color: var(--color-divider-strong);
   box-shadow: none;
 }
 
@@ -582,8 +602,9 @@ button:focus:not(:focus-visible) {
   animation: dialog-in var(--motion-dialog) var(--ease-standard);
 }
 
+/* One controlled frosted layer for modal overlays. Modal content stays solid. */
 .dialog-backdrop {
-  background-color: var(--color-glass);
+  background-color: var(--color-glass-tint);
   -webkit-backdrop-filter: blur(var(--blur-medium));
   backdrop-filter: blur(var(--blur-medium));
 }
@@ -666,22 +687,43 @@ button:focus:not(:focus-visible) {
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .glass,
   .dialog-backdrop,
+  .topnav,
+  .detail-overlay,
+  .search-modal__backdrop,
+  .trailer-overlay,
+  .shortcuts-overlay,
   .toast {
-    background-color: var(--color-surface-2);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
+    background-color: var(--color-surface-2) !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
   }
 }
 
 html[data-glass="off"] .glass,
 html[data-glass="off"] .dialog-backdrop,
+html[data-glass="off"] .topnav,
+html[data-glass="off"] .detail-overlay,
+html[data-glass="off"] .search-modal__backdrop,
+html[data-glass="off"] .trailer-overlay,
+html[data-glass="off"] .shortcuts-overlay,
 html[data-glass="off"] .toast {
-  background-color: var(--color-surface-2);
+  background-color: var(--color-surface-2) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+/* Only one blurred layer is visible at once: the nav drops its blur while a
+ * modal overlay is open. App.tsx sets data-overlay-open from real UI state. */
+body[data-overlay-open] .topnav {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
 
-body[data-overlay-open] .topnav {
+/* A nested dialog sits on top of another blurred surface. Drop the lower
+ * blur so only the active overlay samples the artwork behind it. */
+body[data-nested-overlay-open] .detail-overlay,
+body[data-nested-overlay-open] .search-modal__backdrop,
+body:has(.trailer-overlay) .detail-overlay {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }

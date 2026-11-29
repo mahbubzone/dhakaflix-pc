@@ -19,7 +19,7 @@
 .mylist__empty-icon {
   display: block;
   margin-bottom: var(--space-4);
-  color: var(--accent);
+  color: var(--color-text-tertiary);
   font-size: 56px;
   line-height: 1;
 }

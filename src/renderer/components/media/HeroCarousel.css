@@ -140,13 +140,13 @@
 }
 
 .hero__btn--primary {
-  background: var(--accent);
-  /* D4: dark label on red passes AA. Shared .btn--primary uses the same value. */
+  background: var(--color-text-primary);
+  /* Neutral action: dark label and dark play icon on soft off-white. */
   color: var(--color-bg);
 }
 
 .hero__btn--primary:hover {
-  background: var(--accent-2);
+  background: var(--color-action-hover);
 }
 
 .hero__btn--glass {

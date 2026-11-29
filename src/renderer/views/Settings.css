@@ -91,7 +91,7 @@
   bottom: 0;
   height: 3px;
   border-radius: 3px 3px 0 0;
-  background: var(--accent);
+  background: var(--color-text-tertiary);
 }
 
 .settings__dot {
@@ -176,7 +176,7 @@
 }
 
 .settings-chip--neutral { background: var(--state-hover); color: var(--muted); }
-.settings-chip--accent { background: var(--accent-soft); color: var(--accent-2); }
+.settings-chip--accent { background: var(--color-state-pressed); color: var(--color-text-primary); }
 .settings-chip--success { background: rgba(70, 211, 105, 0.14); color: var(--success); }
 .settings-chip--warn { background: rgba(245, 166, 35, 0.14); color: var(--warning); }
 .settings-chip--danger { background: var(--accent-soft); color: var(--error); }
@@ -204,11 +204,11 @@
 }
 
 .settings-btn--primary {
-  background: var(--accent);
-  color: var(--bg);
+  background: var(--color-text-primary);
+  color: var(--color-bg);
 }
 
-.settings-btn--primary:hover:not(:disabled) { background: var(--accent-2); }
+.settings-btn--primary:hover:not(:disabled) { background: var(--color-action-hover); }
 
 .settings-btn--secondary {
   background: var(--state-hover);

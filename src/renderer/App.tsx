@@ -142,6 +142,23 @@ export default function App() {
   const rawCategory = isDetail ? (nav.background?.category ?? nav.category) : nav.category;
   const baseView: View = rawView === 'category' && !rawCategory ? 'home' : rawView;
 
+  // Only one blurred layer is visible at once: the nav drops its glass while a
+  // modal overlay is open. CSS reads body[data-overlay-open] for this.
+  const detailOpen = isDetail && !!nav.movie;
+  const overlayOpen = detailOpen || searchOpen || shortcutsOpen;
+  const nestedOverlayOpen = (detailOpen && (searchOpen || shortcutsOpen))
+    || (searchOpen && shortcutsOpen);
+  useEffect(() => {
+    if (overlayOpen) document.body.dataset.overlayOpen = 'true';
+    else delete document.body.dataset.overlayOpen;
+    if (nestedOverlayOpen) document.body.dataset.nestedOverlayOpen = 'true';
+    else delete document.body.dataset.nestedOverlayOpen;
+    return () => {
+      delete document.body.dataset.overlayOpen;
+      delete document.body.dataset.nestedOverlayOpen;
+    };
+  }, [overlayOpen, nestedOverlayOpen]);
+
   useAppShortcuts({
     onSearch: () => { if (!shortcutsOpen) openSearch(); },
     onSettings: () => {

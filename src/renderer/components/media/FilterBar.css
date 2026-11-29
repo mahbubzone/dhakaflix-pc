@@ -46,7 +46,7 @@
 }
 
 .filterbar select:focus-visible {
-  border-color: var(--color-accent-border);
+  border-color: var(--color-divider-strong);
   outline: var(--outline-focus-width) var(--border-style-solid) var(--color-focus);
   outline-offset: 1px;
 }
@@ -62,9 +62,9 @@
 }
 
 .filterbar__applied button {
-  border: 1px solid var(--accent);
-  background: var(--accent-soft);
-  color: var(--accent-2);
+  border: var(--border-width-1) var(--border-style-solid) var(--color-divider-strong);
+  background: var(--color-state-pressed);
+  color: var(--color-text-primary);
   border-radius: 999px;
   padding: 4px 10px;
   font-size: 11px;
@@ -73,8 +73,8 @@
 }
 
 .filterbar__applied button:hover {
-  background: var(--accent-soft);
-  border-color: var(--accent-2);
+  background: var(--color-surface-3);
+  border-color: var(--color-divider-strong);
 }
 
 .filterbar__count {
@@ -96,8 +96,9 @@
 }
 
 .filterbar__clear:hover {
-  color: var(--text);
-  border-color: var(--accent);
+  color: var(--color-text-primary);
+  border-color: var(--color-divider-strong);
+  background: var(--color-state-hover);
 }
 
 @media (max-width: 960px) {

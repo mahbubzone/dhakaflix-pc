@@ -11,8 +11,9 @@
   align-items: center;
   justify-content: center;
   padding: 32px;
-  background: rgba(16, 18, 22, 0.84);
-  backdrop-filter: blur(6px);
+  background-color: var(--color-glass-tint);
+  -webkit-backdrop-filter: blur(var(--blur-medium));
+  backdrop-filter: blur(var(--blur-medium));
 }
 
 /* Shared dialog class carries radius, border and elevation. Padding and entry
@@ -23,9 +24,9 @@
 }
 
 .search-modal__backdrop.dialog-backdrop {
-  background-color: var(--color-glass-strong);
-  backdrop-filter: blur(var(--blur-strong));
+  background-color: var(--color-glass-tint);
   -webkit-backdrop-filter: blur(var(--blur-strong));
+  backdrop-filter: blur(var(--blur-strong));
 }
 
 .search-modal {
@@ -171,7 +172,7 @@
 }
 
 .search__input:focus {
-  border-color: var(--accent);
+  border-color: var(--color-divider-strong);
   background: var(--state-pressed);
 }
 
@@ -237,7 +238,7 @@
 }
 
 .search__load-more button:hover {
-  border-color: var(--accent);
+  border-color: var(--color-divider-strong);
 }
 
 @keyframes spin {

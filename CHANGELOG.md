@@ -13,18 +13,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Colour-only design tokens for the layered charcoal palette, typography scale, spacing, radii, motion, elevation and icon sizes.
 - Shared button, input, card, badge, dialog, toast and skeleton base classes, plus one inline Lucide-style icon set with no new dependency.
 - Unit tests for shared Home rail deduplication.
+- Frosted-glass tokens and reusable glass surfaces for navigation, search and dialogs.
+- Evidence-based Picked for You and thematic editorial rails built from cached library metadata.
 
 ### Changed
 
 - Applied the new palette and shared classes across navigation, Home, catalogue grids, detail, search, settings, dialogs and notifications.
-- Reordered Home rails to Hero → Continue Watching → Trending → Recently Added → Editorial, merging real trending data into one rail and removing repeated titles.
-- Used a neutral active navigation indicator and neutral badges; reserved red for primary actions, important selection, progress and status.
+- Reordered Home rails to Hero → Continue Watching → Trending → Recently Added → Picked for You → Editorial → Top Rated, with title deduplication across rails.
+- Replaced red Play buttons with neutral light actions and reduced decorative red accents to brand, progress, status and notifications.
+- Replaced the navigation underline with a rounded translucent selected surface.
+- Gave More Info a stable viewport-constrained footprint with internal scrolling, so metadata loading cannot resize it.
+- Matched Watchlist filter geometry to Movies and Series through shared rules.
 
 ### Fixed
 
 - Removed emoji and text glyph icons from the renderer in favour of one outline icon family.
 - Prevented invalid border shorthand tokens: colour tokens hold colours only, with width and style composed at use sites.
 - Corrected search input padding after shared-class wiring and restored component-specific card and icon-button geometry.
+- Fixed Escape double-navigation from More Info and removed synthetic editorial routes that opened empty categories.
+- Capped Picked for You and editorial rails and stopped loading skeletons from collapsing after metadata resolves.
+- Prevented stacked backdrop blur when overlays nest.
 
 ## [0.4.6] - 2026-11-28
 

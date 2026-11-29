@@ -11,17 +11,19 @@
   justify-content: center;
   overflow: hidden;
   padding: 32px 24px;
-  background: rgba(16, 18, 22, 0.84);
-  backdrop-filter: blur(8px);
+  background-color: var(--color-glass-tint);
+  -webkit-backdrop-filter: blur(var(--blur-medium));
+  backdrop-filter: blur(var(--blur-medium));
 }
 
+/* Stable footprint: the outer rect never changes while metadata loads. */
 .detail {
   position: relative;
   display: flex;
   flex-direction: column;
   width: min(1300px, 100vw - 76px);
-  height: auto;
-  max-height: min(calc(100vh - 84px), 960px);
+  height: min(calc(100vh - 84px), 860px);
+  max-height: none;
   overflow: hidden;
   border-radius: 18px;
   border: 1px solid var(--line);
@@ -76,7 +78,7 @@
 }
 
 .detail__close:hover {
-  background: var(--accent-soft);
+  background: var(--color-state-hover);
 }
 
 .detail__copy {
@@ -136,8 +138,8 @@
 }
 
 .detail__chip--series {
-  background: var(--accent);
-  color: var(--text);
+  background: var(--color-state-pressed);
+  color: var(--color-text-primary);
 }
 
 .detail__chip--watched {
@@ -280,9 +282,9 @@
 }
 
 .detail__season-btn.active {
-  background: var(--accent-soft);
-  border-color: var(--accent);
-  color: var(--text);
+  background: var(--color-state-pressed);
+  border-color: var(--color-divider-strong);
+  color: var(--color-text-primary);
 }
 
 .detail__episode-grid {
@@ -306,11 +308,11 @@
 
 .detail__episode:hover {
   transform: translateY(-2px);
-  border-color: var(--accent);
+  border-color: var(--color-divider-strong);
 }
 
 .detail__episode b {
-  color: var(--accent-2);
+  color: var(--color-text-secondary);
   font-size: 12px;
   flex: 0 0 auto;
 }
@@ -321,6 +323,7 @@
   white-space: nowrap;
 }
 
+/* Solid action bar: modal content stays readable and never stacks a second blur. */
 .detail__actionbar {
   position: sticky;
   bottom: 0;
@@ -330,8 +333,8 @@
   gap: 10px;
   flex-wrap: wrap;
   padding: 10px 38px 18px;
-  background: rgba(20, 22, 27, 0.86);
-  backdrop-filter: blur(14px);
+  background: var(--color-elevated);
+  border-top: var(--border-width-1) var(--border-style-solid) var(--color-divider);
 }
 
 .detail__btn {
@@ -351,13 +354,13 @@
 }
 
 .detail__btn--primary {
-  background: var(--accent);
-  /* D4: dark label on red passes AA. Matches shared .btn--primary. */
+  background: var(--color-text-primary);
+  /* Neutral action: dark label and dark icon on soft off-white. */
   color: var(--color-bg);
 }
 
 .detail__btn--primary:hover:not(:disabled) {
-  background: var(--accent-2);
+  background: var(--color-action-hover);
 }
 
 .detail__btn--ghost {
@@ -419,16 +422,17 @@
   color: var(--text);
 }
 
+/* Filled icon carries the state; colour stays neutral, not a red accent. */
 .detail__icon--watchlist {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  color: var(--accent-2);
+  border-color: var(--color-divider-strong);
+  background: var(--color-state-pressed);
+  color: var(--color-text-primary);
 }
 
 .detail__icon--favorite {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  color: var(--accent-2);
+  border-color: var(--color-divider-strong);
+  background: var(--color-state-pressed);
+  color: var(--color-text-primary);
 }
 
 .detail__icon--watchlist[aria-pressed='true'] .detail__icon-fill,
@@ -475,7 +479,7 @@
 }
 
 .detail__no-player button:hover {
-  border-color: var(--accent);
+  border-color: var(--color-divider-strong);
 }
 
 .detail__toast {
@@ -511,8 +515,8 @@
 
   .detail {
     width: 100%;
-    height: auto;
-    max-height: 92vh;
+    height: min(calc(100vh - 24px), 860px);
+    max-height: none;
     border-radius: 14px;
   }
 

@@ -92,7 +92,7 @@
 }
 
 .poster-grid__more-btn:hover {
-  border-color: var(--accent);
+  border-color: var(--color-divider-strong);
 }
 
 .poster-grid__spinner {

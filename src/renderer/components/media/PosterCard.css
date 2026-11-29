@@ -198,13 +198,14 @@
 }
 
 .poster-card__watchlist:hover {
-  background: var(--accent);
+  background: var(--color-surface-3);
 }
 
+/* Filled bookmark is the state marker; colour stays neutral, not a red chip. */
 .poster-card--listed .poster-card__watchlist {
-  border-color: rgba(254, 48, 71, 0.6);
-  background: rgba(254, 48, 71, 0.18);
-  color: var(--accent-2);
+  border-color: var(--color-divider-strong);
+  background: var(--color-state-pressed);
+  color: var(--color-text-primary);
 }
 
 .poster-card__watchlist:focus-visible {

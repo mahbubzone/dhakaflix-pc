@@ -81,10 +81,14 @@ export default function DetailModal({ movie, onClose }: DetailModalProps) {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !trailerOpen) onClose();
+      if (event.key === 'Escape' && !trailerOpen) {
+        // Swallow Escape before the global Back shortcut also handles it.
+        event.stopImmediatePropagation();
+        onClose();
+      }
     };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [onClose, trailerOpen]);
 
   useEffect(() => {
