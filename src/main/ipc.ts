@@ -16,6 +16,7 @@ import * as mediaService from './services/media';
 import { getHomeData } from './services/home';
 import { normalizeWatchedFlag } from './services/progress';
 import { isValidMovieId } from './utils/validation';
+import { logger } from './utils/logger';
 
 function errorMessage(error: unknown): string {
   return error instanceof Error && error.message ? error.message : String(error);
@@ -208,6 +209,17 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
       return { ok: true, error: null };
     } catch (error) {
       return { ok: false, error: errorMessage(error) };
+    }
+  });
+
+  ipcMain.handle('db:getWatchHistory', async (_, limit: unknown) => {
+    const safeLimit = Number.isInteger(limit) && (limit as number) > 0
+      ? Math.min(limit as number, 200) : 100;
+    try {
+      return getDatabaseService().getWatchHistory(safeLimit);
+    } catch (error) {
+      logger.warn('Watch history read failed', { error: errorMessage(error) });
+      return [];
     }
   });
 

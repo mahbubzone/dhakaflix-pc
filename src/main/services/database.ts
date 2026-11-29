@@ -923,6 +923,26 @@ export class DatabaseService {
     return queryContinueWatching(this.db, limit);
   }
 
+  /** Real watched or started titles, newest first — the recommendation evidence. */
+  getWatchHistory(limit = 100): Movie[] {
+    const safeLimit = Number.isInteger(limit) && limit > 0 ? Math.min(limit, 200) : 100;
+    // One row per title: several watched episodes of one series would
+    // otherwise consume the limit and inflate recommendation evidence.
+    return this.db.prepare(`
+      SELECT m.* FROM progress p
+      JOIN movies m ON m.id = p.movie_id
+      WHERE (p.watched = 1 OR p.position > 0)
+        AND p.id = (
+          SELECT p2.id FROM progress p2
+          WHERE p2.movie_id = p.movie_id AND (p2.watched = 1 OR p2.position > 0)
+          ORDER BY p2.updated_at DESC, p2.id DESC
+          LIMIT 1
+        )
+      ORDER BY p.updated_at DESC
+      LIMIT ?
+    `).all(safeLimit) as Movie[];
+  }
+
   getRecentlyAdded(limit = 20): Movie[] {
     const sql = `SELECT * FROM movies ORDER BY added DESC LIMIT ?`;
     return this.db.prepare(sql).all(limit) as Movie[];

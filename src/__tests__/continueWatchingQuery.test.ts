@@ -73,6 +73,56 @@ describe('getContinueWatching query', () => {
     });
   });
 
+  it('builds watch history from finished and started rows only', () => {
+    const first = Number(db.prepare(`
+      INSERT INTO movies (href, source_id, category, title, added)
+      VALUES ('/watched', 1, 'English Movies', 'Watched', 1000)
+    `).run().lastInsertRowid);
+    const second = Number(db.prepare(`
+      INSERT INTO movies (href, source_id, category, title, added)
+      VALUES ('/started', 1, 'English Movies', 'Started', 1000)
+    `).run().lastInsertRowid);
+    db.prepare(`
+      INSERT INTO progress (href, movie_id, position, duration, watched)
+      VALUES ('/watched', ?, 100, 100, 1)
+    `).run(first);
+    db.prepare(`
+      INSERT INTO progress (href, movie_id, position, duration, watched)
+      VALUES ('/started', ?, 30, 100, 0)
+    `).run(second);
+    db.prepare(`
+      INSERT INTO progress (href, movie_id, position, duration, watched)
+      VALUES ('/touched', 1, 0, 0, 0)
+    `).run();
+
+    const seriesId = Number(db.prepare(`
+      INSERT INTO movies (href, source_id, category, title, added, kind)
+      VALUES ('/series-history', 1, 'TV & Web Series', 'Series History', 1000, 1)
+    `).run().lastInsertRowid);
+    db.prepare(`
+      INSERT INTO episodes (movie_id, href, season, episode, title, size)
+      VALUES (?, '/series-history/s01e01', 1, 1, 'One', 0)
+    `).run(seriesId);
+    db.prepare(`
+      INSERT INTO episodes (movie_id, href, season, episode, title, size)
+      VALUES (?, '/series-history/s01e02', 1, 2, 'Two', 0)
+    `).run(seriesId);
+    db.prepare(`
+      INSERT INTO progress (href, movie_id, episode_id, position, duration, watched)
+      VALUES ('/series-history/s01e01', ?, 1, 100, 100, 1)
+    `).run(seriesId);
+    db.prepare(`
+      INSERT INTO progress (href, movie_id, episode_id, position, duration, watched)
+      VALUES ('/series-history/s01e02', ?, 2, 100, 100, 1)
+    `).run(seriesId);
+
+    const history = service.getWatchHistory(10);
+    expect(history.map((movie) => movie.id))
+      .toEqual(expect.arrayContaining([first, second, seriesId]));
+    expect(history).toHaveLength(3);
+    expect(history.filter((movie) => movie.id === seriesId)).toHaveLength(1);
+  });
+
   it('resolves episode hrefs and clears all unfinished rows for a title', () => {
     const id = Number(db.prepare(`
       INSERT INTO movies (href, source_id, category, title, added, kind)

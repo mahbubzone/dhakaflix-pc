@@ -188,9 +188,6 @@ export default function App() {
         return (
           <Home
             onMovieSelect={navigateToDetail}
-            onCategorySelect={navigateToCategory}
-            onNavigate={navigate}
-            categories={categories}
             progressEvent={progressEvent}
             carouselPaused={isDetail}
           />

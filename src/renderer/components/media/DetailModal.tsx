@@ -23,6 +23,7 @@ import {
   parseGenres as parseNameList,
 } from '../../utils/metadata';
 import { formatPosition, progressPercent } from '../../utils/format';
+import { formatEpisodeTitle } from '../../utils/episodeTitle';
 import { resumePositionFor } from '../../utils/playbackProgress';
 import type { Episode, Movie, MovieWithProgress } from '../../types';
 import './DetailModal.css';
@@ -323,7 +324,7 @@ export default function DetailModal({ movie, onClose }: DetailModalProps) {
                     aria-label={`Play season ${episode.season} episode ${episode.episode}`}
                   >
                     <b>S{episode.season} E{episode.episode}</b>
-                    <span>{episode.title || `Episode ${episode.episode}`}</span>
+                    <span>{formatEpisodeTitle(episode.title) || `Episode ${episode.episode}`}</span>
                   </button>
                 ))}
               </div>

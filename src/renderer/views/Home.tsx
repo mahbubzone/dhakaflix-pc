@@ -17,7 +17,6 @@ import { applyContinueWatchingEvent } from '../utils/continueWatching';
 import { takeUnique } from '../utils/dedupe';
 import { isMetadataUsable, parseGenres } from '../utils/metadata';
 import type {
-  CategoryCount,
   Metadata,
   Movie,
   MovieWithProgress,
@@ -28,9 +27,6 @@ import './Home.css';
 
 interface HomeProps {
   onMovieSelect: (movie: Movie) => void;
-  onCategorySelect: (category: string) => void;
-  onNavigate: (view: 'home' | 'movies' | 'series' | 'mylist') => void;
-  categories: CategoryCount[];
   /** Real VLC status; only the watching rail reacts to it. */
   progressEvent?: PlayerProgress | null;
   carouselPaused?: boolean;
@@ -57,38 +53,28 @@ const MIN_WATCHED_WITH_GENRES = 2;
 const PICKED_GENRE_COUNT = 3;
 const EMPTY_TRENDING: TrendingState = { movie: [], series: [] };
 
-const MIND_BENDING_GENRES = new Set([
-  'sci-fi', 'science fiction', 'thriller', 'mystery',
-]);
-const FEEL_GOOD_GENRES = new Set(['comedy', 'family', 'animation']);
-
-function hasGenre(meta: Metadata, wanted: ReadonlySet<string>): boolean {
-  return parseGenres(meta.genres).some((genre) => wanted.has(genre.trim().toLowerCase()));
-}
-
-/** Thematic rails derive only from cached real metadata in the loaded pool. */
+/**
+ * Editorial collections use real cached metadata, never a genre label. Home
+ * deliberately has no Awards, TV Shows, Documentary or genre rails.
+ */
 const EDITORIAL_RAILS: readonly EditorialDefinition[] = [
   {
-    name: 'Worth Your Time',
-    subtitle: 'Highly rated titles in your library',
+    name: 'Hidden Gems',
+    subtitle: 'Highly rated titles outside the popular lists',
     eligible: (_movie, meta) => (meta.rating ?? 0) >= 7.5,
   },
-  {
-    name: 'Mind-Bending Stories',
-    subtitle: 'Sci-fi, thrillers and mysteries',
-    eligible: (_movie, meta) => hasGenre(meta, MIND_BENDING_GENRES),
-  },
-  {
-    name: 'Feel-Good Nights',
-    subtitle: 'Comedy, family and animation',
-    eligible: (_movie, meta) => hasGenre(meta, FEEL_GOOD_GENRES),
-  },
-  {
-    name: 'Modern Classics',
-    subtitle: "This century's best",
-    eligible: (movie, meta) => (movie.year ?? 0) >= 2000 && (meta.rating ?? 0) >= 8,
-  },
 ];
+
+/** A stale preload or a failed IPC call must never blank a healthy library. */
+function safeWatchHistory(limit: number): Promise<Movie[]> {
+  try {
+    return window.api.db.getWatchHistory
+      ? window.api.db.getWatchHistory(limit).catch(() => [] as Movie[])
+      : Promise.resolve([] as Movie[]);
+  } catch {
+    return Promise.resolve([] as Movie[]);
+  }
+}
 
 const SKELETON_ROWS: readonly [string, string][] = [
   ['Continue Watching', 'Pick up where you left off'],
@@ -101,13 +87,11 @@ let cachedTrending: TrendingState | null = null;
 
 export default function Home({
   onMovieSelect,
-  onCategorySelect,
-  onNavigate,
-  categories: _categories,
   progressEvent,
   carouselPaused = false,
 }: HomeProps) {
   const [watching, setWatching] = useState<MovieWithProgress[]>([]);
+  const [history, setHistory] = useState<Movie[]>([]);
   const [recent, setRecent] = useState<Movie[]>([]);
   const [topRatedPool, setTopRatedPool] = useState<Movie[]>([]);
   const [trending, setTrending] = useState<TrendingState>(cachedTrending ?? EMPTY_TRENDING);
@@ -123,7 +107,7 @@ export default function Home({
     // call resolves. Trending is a second, independent fetch that swaps in.
     const loadLocal = async () => {
       try {
-        const [data, topRatedResult] = await Promise.all([
+        const [data, topRatedResult, historyResult] = await Promise.all([
           window.api.home.get(),
           window.api.db.getMovies({
             category: TOP_RATED_CATEGORY,
@@ -132,6 +116,7 @@ export default function Home({
             sortBy: 'added',
             sortOrder: 'desc',
           }),
+          safeWatchHistory(100),
         ]);
         if (cancelled) return;
 
@@ -139,6 +124,7 @@ export default function Home({
         setWatching(data.watching);
         setRecent(data.recent);
         setTopRatedPool(topRatedResult.movies);
+        setHistory(Array.isArray(historyResult) ? historyResult : []);
         setLoading(false);
       } catch (error) {
         console.error('Failed to fetch home data:', error);
@@ -204,13 +190,14 @@ export default function Home({
   const pool = useMemo(() => {
     const all = [
       ...watching,
+      ...history,
       ...recent,
       ...topRatedPool,
       ...trending.movie.map((item) => item.movie),
       ...trending.series.map((item) => item.movie),
     ];
     return Array.from(new Map(all.map((movie) => [movie.id, movie])).values());
-  }, [watching, recent, topRatedPool, trending]);
+  }, [watching, history, recent, topRatedPool, trending]);
 
   poolRef.current = pool;
   const metaById = useCatalogMetadata(pool);
@@ -230,14 +217,14 @@ export default function Home({
   }, [topRatedPool, metaById]);
 
   /**
-   * Picked for You has real evidence only: favourite genres come from watched
-   * titles' cached metadata, then the pool is ranked by genre overlap and real
-   * rating. Missing metadata never creates a recommendation.
+   * Picked for You has real evidence only: favourite genres come from the
+   * watch history (finished or started titles), never from unfinished-only
+   * rows. Missing metadata cannot create a recommendation.
    */
   const pickedForYou = useMemo(() => {
     const genreCounts = new Map<string, number>();
     let watchedWithGenres = 0;
-    for (const movie of watching) {
+    for (const movie of history) {
       const meta = metaById.get(movie.id);
       if (!meta || !isMetadataUsable(meta)) continue;
       const genres = [...new Set(parseGenres(meta.genres).map((g) => g.trim().toLowerCase()))]
@@ -254,7 +241,7 @@ export default function Home({
         .slice(0, PICKED_GENRE_COUNT)
         .map(([genre]) => genre)
     );
-    const watchedIds = new Set(watching.map((movie) => movie.id));
+    const watchedIds = new Set([...history, ...watching].map((movie) => movie.id));
 
     return pool
       .filter((movie) => !watchedIds.has(movie.id))
@@ -270,18 +257,28 @@ export default function Home({
       .filter((item) => item.overlap > 0)
       .sort((a, b) => b.overlap - a.overlap || b.rating - a.rating || a.movie.id - b.movie.id)
       .map((item) => item.movie);
-  }, [watching, pool, metaById]);
+  }, [history, watching, pool, metaById]);
 
   /** Editorial rails: cached real metadata only, no category DB lookups. */
-  const editorialRails = useMemo(() => EDITORIAL_RAILS.map((definition) => ({
-    ...definition,
-    movies: pool
-      .filter((movie) => {
-        const meta = metaById.get(movie.id);
-        return !!meta && isMetadataUsable(meta) && definition.eligible(movie, meta);
-      })
-      .slice(0, RAIL_LIMIT),
-  })).filter((rail) => rail.movies.length >= MIN_RAIL_ITEMS), [pool, metaById]);
+  const editorialRails = useMemo(() => {
+    const popularIds = new Set(
+      [
+        ...trending.movie.map((item) => item.movie.id),
+        ...trending.series.map((item) => item.movie.id),
+        ...topRatedPool.map((movie) => movie.id),
+      ]
+    );
+    return EDITORIAL_RAILS.map((definition) => ({
+      ...definition,
+      movies: pool
+        .filter((movie) => !popularIds.has(movie.id))
+        .filter((movie) => {
+          const meta = metaById.get(movie.id);
+          return !!meta && isMetadataUsable(meta) && definition.eligible(movie, meta);
+        })
+        .slice(0, RAIL_LIMIT),
+    })).filter((rail) => rail.movies.length >= MIN_RAIL_ITEMS);
+  }, [pool, metaById, trending, topRatedPool]);
 
   /** One Trending rail from real Cinemeta ranks; no invented ordering or badges. */
   const trendingRail = useMemo(() => {
@@ -433,7 +430,6 @@ export default function Home({
                 subtitle="Fresh on your library"
                 movies={recentMovies}
                 onMovieClick={onMovieSelect}
-                onSeeAll={() => onCategorySelect('__recent__')}
                 showNewBadge
                 metaById={metaById}
                 cardSize="large"
@@ -469,7 +465,6 @@ export default function Home({
                 subtitle="IMDb Top-250 Movies in your library"
                 movies={editorialTopRated}
                 onMovieClick={onMovieSelect}
-                onSeeAll={() => onNavigate('movies')}
                 metaById={metaById}
                 cardSize="large"
               />

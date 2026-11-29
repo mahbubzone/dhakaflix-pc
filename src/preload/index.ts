@@ -244,6 +244,9 @@ const api = {
     clearContinueWatching: (movieId: number): Promise<ClearProgressResult> =>
       ipcRenderer.invoke('db:clearContinueWatching', movieId),
 
+    getWatchHistory: (limit?: number): Promise<Movie[]> =>
+      ipcRenderer.invoke('db:getWatchHistory', limit),
+
     getProgress: (href: string): Promise<{ position: number; duration: number; watched: number } | null> =>
       ipcRenderer.invoke('db:getProgress', href),
   },

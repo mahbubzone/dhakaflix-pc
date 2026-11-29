@@ -39,6 +39,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Committed directory mtime watermarks only after a completed scan, so a cancelled scan cannot hide newly discovered titles.
 - Made migrations transactional and the v2 `logo_url` column addition idempotent.
 - Included unfinished episode progress in Continue Watching, resuming the exact episode instead of the series folder, and cleared all unfinished rows when removing a title from the rail.
+- Replaced Home genre rails with a Hidden Gems collection that excludes trending titles and the loaded Top Rated rail, and removed the misleading Recently Added and Top Rated See All controls.
+- Based Picked for You on real watch history instead of unfinished rows only, and showed readable episode names instead of release filenames.
 
 ## [0.4.6] - 2026-11-28
 
