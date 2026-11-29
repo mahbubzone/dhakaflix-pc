@@ -11,10 +11,14 @@ All communication between renderer and main process goes through typed IPC chann
 interface DhakaFlixAPI {
   db: DatabaseAPI;
   crawler: CrawlerAPI;
+  media: MediaAPI;
+  meta: MetaAPI;
   player: PlayerAPI;
-  metadata: MetadataAPI;
-  settings: SettingsAPI;
-  app: AppAPI;
+  watchlist: WatchlistAPI;
+  favorite: FavoriteAPI;
+  home: HomeAPI;
+  sources: SourcesAPI;
+  update: UpdateAPI;
   window: WindowAPI;
 }
 ```
@@ -24,35 +28,44 @@ interface DhakaFlixAPI {
 ```typescript
 interface DatabaseAPI {
   // Movies
-  getMovies(options: {
+  getMovies(options?: {
     category?: string;
+    excludeCategories?: string[];
     kind?: 0 | 1;  // 0=movie, 1=series
-    limit: number;
-    offset: number;
-    sortBy?: 'added' | 'title' | 'year' | 'rating';
+    year?: number;
+    ratingMin?: number;
+    limit?: number;
+    offset?: number;
+    sortBy?: 'added' | 'title' | 'year';
     sortOrder?: 'asc' | 'desc';
   }): Promise<{ movies: Movie[]; total: number }>;
-  
+
+  getYears(options?: {
+    category?: string;
+    excludeCategories?: string[];
+    kind?: 0 | 1;
+  }): Promise<number[]>;
+
   getMovie(id: number): Promise<Movie | null>;
-  
+
   searchMovies(query: string, limit?: number): Promise<Movie[]>;
-  
+
+  getCategories(): Promise<{ category: string; count: number }[]>;
+
   // Episodes
   getEpisodes(movieId: number): Promise<Episode[]>;
-  
+
   // Progress
   getProgress(href: string): Promise<Progress | null>;
-  
-  getContinueWatching(limit: number): Promise<MovieWithProgress[]>;
-  
+
+  getContinueWatching(limit?: number): Promise<MovieWithProgress[]>;
+  getWatchHistory(limit?: number): Promise<Movie[]>;
+
   saveProgress(href: string, position: number, duration: number): Promise<void>;
-  
   markWatched(href: string): Promise<void>;
-  
-  clearProgress(href: string): Promise<void>;
-  
-  // Categories
-  getCategories(): Promise<Category[]>;
+  setWatched(href: string, watched: 0 | 1): Promise<SetWatchedResult>;
+  clearProgress(href: string): Promise<ClearProgressResult>;
+  clearContinueWatching(movieId: number): Promise<ClearProgressResult>;
 }
 ```
 
@@ -61,18 +74,18 @@ interface DatabaseAPI {
 ```typescript
 interface CrawlerAPI {
   // Control
-  startScan(sourceId?: number): Promise<void>;
+  start(sourceId?: number): Promise<void>;
+
+  stop(): Promise<void>;
   
-  stopScan(): Promise<void>;
-  
-  getScanStatus(): Promise<ScanStatus>;
-  
+  getStatus(): Promise<ScanStatus>;
+
   // Events (returns cleanup function)
-  onScanProgress(callback: (status: ScanStatus) => void): () => void;
-  
-  onScanComplete(callback: (result: ScanResult) => void): () => void;
-  
-  onScanError(callback: (error: string) => void): () => void;
+  onProgress(callback: (status: ScanStatus) => void): () => void;
+
+  onComplete(callback: (result: ScanResult) => void): () => void;
+
+  onError(callback: (error: string) => void): () => void;
 }
 
 interface ScanStatus {
@@ -99,159 +112,129 @@ interface ScanResult {
 ```typescript
 interface PlayerAPI {
   // Detection
-  getAvailablePlayers(): Promise<PlayerInfo[]>;
-  
-  // Playback
+  getAvailable(): Promise<PlayerInfo[]>;
+
+  // Playback. Only hosts of configured sources are accepted.
   play(url: string, options?: {
     startPosition?: number;  // seconds
     title?: string;
     preferredPlayer?: 'vlc' | 'potplayer';
-  }): Promise<{ launched: boolean; player: string | null; error?: string }>;
-  
+    movieId?: number;
+    href?: string;
+    episodeId?: number;
+  }): Promise<PlayResult>;
+
   // External links
-  openPlayerDownload(player: 'vlc' | 'potplayer'): Promise<void>;
+  openDownload(player: 'vlc' | 'potplayer'): Promise<void>;
 }
 
 interface PlayerInfo {
   name: 'vlc' | 'potplayer';
   installed: boolean;
   path: string | null;
-  version: string | null;
 }
 ```
 
-## Metadata API
+## Metadata and Media APIs
 
 ```typescript
-interface MetadataAPI {
-  // Fetch for single movie
-  fetchMetadata(movieId: number): Promise<Metadata | null>;
-  
-  // Batch fetch (background)
-  fetchMissingMetadata(limit?: number): Promise<void>;
-  
-  // Events
-  onMetadataUpdated(callback: (movieId: number) => void): () => void;
+interface MetaAPI {
+  get(movieId: number): Promise<MetadataResult>;        // meta:get
+  getCached(movieId: number): Promise<MetadataResult>;  // meta:getCached (cache only)
+  getTrendingMovies(
+    kind: 'movie' | 'series',
+    limit?: number
+  ): Promise<TrendingMoviesResult>;                     // meta:getTrendingMovies
 }
 
-interface Metadata {
-  imdbId: string | null;
-  title: string;
-  plot: string | null;
-  rating: number | null;
-  runtime: number | null;
-  genres: string[];
-  posterUrl: string | null;
-  backdropUrl: string | null;
+interface MediaAPI {
+  resolve(movieId: number): Promise<{
+    movieId: number;
+    video: string | null;
+    poster: string | null;
+    episodes: number;
+    cached: boolean;
+  }>;                                                    // media:resolve
 }
 ```
 
-## Settings API
+## Lists and Home
 
 ```typescript
-interface SettingsAPI {
-  // Sources
-  getSources(): Promise<Source[]>;
-  
-  addSource(source: { name: string; baseUrl: string }): Promise<Source>;
-  
-  updateSource(id: number, updates: Partial<Source>): Promise<void>;
-  
-  removeSource(id: number): Promise<void>;
-  
-  testSource(baseUrl: string): Promise<{
+interface WatchlistAPI {
+  get(limit?, offset?): Promise<WatchlistResult>;
+  add(movieId: number): Promise<WatchlistMutationResult>;
+  remove(movieId: number): Promise<WatchlistMutationResult>;
+  toggle(movieId: number): Promise<WatchlistStateResult>;
+  has(movieId: number): Promise<WatchlistStateResult>;
+}
+
+interface FavoriteAPI {
+  get(): Promise<FavoriteGetResult>;
+  add(movieId: number): Promise<FavoriteResult>;
+  remove(movieId: number): Promise<FavoriteResult>;
+  toggle(movieId: number): Promise<FavoriteResult>;
+  has(movieId: number): Promise<FavoriteResult>;
+}
+
+interface HomeAPI {
+  get(): Promise<HomeData>;  // watching (with episode href/S-E), recent,
+                             // categoryRows, watchlistCount
+}
+```
+
+## Sources API
+
+```typescript
+interface SourcesAPI {
+  getAll(): Promise<Source[]>;
+  add(source: { name: string; baseUrl: string }): Promise<Source>;
+  remove(id: number): Promise<void>;
+  test(baseUrl: string): Promise<{
     ok: boolean;
-    format: 'h5ai' | 'nginx' | 'apache' | null;
+    format: 'h5ai' | 'nginx' | 'apache' | 'unknown' | null;
     error?: string;
   }>;
-  
-  // Preferences
-  getSettings(): Promise<Settings>;
-  
-  saveSettings(settings: Partial<Settings>): Promise<void>;
-}
-
-interface Source {
-  id: number;
-  name: string;
-  baseUrl: string;
-  format: 'h5ai' | 'nginx' | 'apache' | 'unknown';
-  enabled: boolean;
-  lastScanAt: number | null;
-}
-
-interface Settings {
-  theme: 'dark' | 'light' | 'system';
-  preferredPlayer: 'vlc' | 'potplayer' | 'auto';
-  autoScan: boolean;
-  scanOnStartup: boolean;
-  language: string;
 }
 ```
 
-## App API
+Settings themselves are persisted in `%APPDATA%/dhakaflix-pc/settings.json` by the main-process config service; there is no IPC settings namespace.
+
+## Update API
 
 ```typescript
-interface AppAPI {
+interface UpdateAPI {
+  getStatus(): Promise<UpdateStatus>;
   getVersion(): Promise<string>;
-  
-  checkForUpdates(): Promise<{
-    available: boolean;
-    version?: string;
-    releaseNotes?: string;
-  }>;
-  
-  downloadUpdate(): Promise<void>;
-  
-  installUpdate(): Promise<void>;  // Quits and installs
-  
-  onUpdateProgress(callback: (percent: number) => void): () => void;
-  
-  onUpdateReady(callback: () => void): () => void;
-  
-  openLogsFolder(): Promise<void>;
-  
-  openDataFolder(): Promise<void>;
+  check(): Promise<UpdateStatus>;
+  download(): Promise<UpdateResult>;
+  install(): Promise<UpdateResult>;  // quits and installs
+  onAvailable(cb: (info: { version: string }) => void): () => void;
+  onProgress(cb: (progress: { percent: number }) => void): () => void;
+  onReady(cb: () => void): () => void;
 }
 ```
+
+OTA updates come from the GitHub Releases feed for `mahbubzone/dhakaflix-pc` via `electron-updater`.
 
 ## Window API
 
 ```typescript
 interface WindowAPI {
   minimize(): void;
-  
   maximize(): void;
-  
+  toggleFullscreen(): void;
   close(): void;
-  
   isMaximized(): Promise<boolean>;
-  
   onMaximizeChange(callback: (maximized: boolean) => void): () => void;
 }
 ```
 
 ## Error Handling
 
-All async methods may throw `AppError`:
+Errors cross the bridge either as a rejected `invoke` (plain `Error` message) or as a result object such as `{ ok: false, error: string }` for mutations. There is no `AppError` class at runtime. `ErrorCode` and `AppErrorData` are declared in `shared/types.ts` as shared vocabulary, not thrown values.
 
-```typescript
-class AppError extends Error {
-  code: string;
-  recoverable: boolean;
-}
-
-// Error codes
-type ErrorCode =
-  | 'DB_ERROR'
-  | 'NETWORK_ERROR'
-  | 'PARSE_ERROR'
-  | 'PLAYER_NOT_FOUND'
-  | 'SOURCE_INVALID'
-  | 'SCAN_FAILED'
-  | 'UPDATE_FAILED'
-  | 'UNKNOWN';
-```
+`registerIpcHandlers` wraps every channel in a sender/frame check. A call from any other frame is refused and returns `undefined`; window event channels are silently dropped. Renderer callers must still handle both result shapes.
 
 ## Event Listener Pattern
 
@@ -260,7 +243,7 @@ All `on*` methods return a cleanup function:
 ```typescript
 // Usage in React
 useEffect(() => {
-  const cleanup = window.api.crawler.onScanProgress((status) => {
+  const cleanup = window.api.crawler.onProgress((status) => {
     setProgress(status);
   });
   
@@ -282,8 +265,8 @@ contextBridge.exposeInMainWorld('api', {
     // ...
   },
   crawler: {
-    startScan: (sourceId) => ipcRenderer.invoke('crawler:start', sourceId),
-    onScanProgress: (cb) => {
+    start: (sourceId) => ipcRenderer.invoke('crawler:start', sourceId),
+    onProgress: (cb) => {
       const handler = (_, status) => cb(status);
       ipcRenderer.on('crawler:progress', handler);
       return () => ipcRenderer.removeListener('crawler:progress', handler);

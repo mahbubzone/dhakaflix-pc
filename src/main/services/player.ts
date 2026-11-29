@@ -8,6 +8,7 @@ import { spawn } from 'child_process';
 import { shell } from 'electron';
 import fs from 'fs';
 import { startVlcTrackedPlayback } from './playback';
+import { getDatabase } from './database';
 
 export interface PlayerInfo {
   name: 'vlc' | 'potplayer';
@@ -74,8 +75,27 @@ export interface PlayResult {
   error?: string;
 }
 
+/** Only hosts of configured sources are valid playback targets. */
+export function isAllowedPlaybackUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+    const rows = getDatabase()
+      .prepare('SELECT base_url FROM sources')
+      .all() as { base_url: string }[];
+    return rows.some((row) => {
+      try {
+        return new URL(row.base_url).hostname === parsed.hostname;
+      } catch {
+        return false;
+      }
+    });
+  } catch {
+    return false;
+  }
+}
+
 export async function play(url: string, options: PlayOptions = {}): Promise<PlayResult> {
-  // Validate URL
   try {
     const parsed = new URL(url);
     if (!['http:', 'https:'].includes(parsed.protocol)) {
@@ -83,6 +103,15 @@ export async function play(url: string, options: PlayOptions = {}): Promise<Play
     }
   } catch {
     return { launched: false, player: null, tracking: false, error: 'Invalid URL' };
+  }
+
+  if (!isAllowedPlaybackUrl(url)) {
+    return {
+      launched: false,
+      player: null,
+      tracking: false,
+      error: 'Host is not a configured source',
+    };
   }
 
   const players = getAvailablePlayers();
@@ -177,6 +206,7 @@ function buildPlayerArgs(
 }
 
 export function openPlayerDownload(player: 'vlc' | 'potplayer'): void {
+  if (player !== 'vlc' && player !== 'potplayer') return;
   const url = DOWNLOAD_URLS[player];
   if (url) {
     shell.openExternal(url);

@@ -5,7 +5,7 @@
  * Handlers validate input and delegate to services.
  */
 
-import { app, ipcMain, BrowserWindow } from 'electron';
+import { app, ipcMain, BrowserWindow, type IpcMainInvokeEvent } from 'electron';
 import { getDatabase, getDatabaseService, queryContinueWatching } from './services/database';
 import { fetchMetadataForMovie } from './services/metadata';
 import { invalidateTrendingLocalCache, resolveTrendingMovies } from './services/trending';
@@ -15,7 +15,15 @@ import * as playerService from './services/player';
 import * as mediaService from './services/media';
 import { getHomeData } from './services/home';
 import { normalizeWatchedFlag } from './services/progress';
-import { isValidMovieId } from './utils/validation';
+import {
+  finiteNumberInRange,
+  isValidHref,
+  isTrustedIpcSender,
+  isValidMovieId,
+  parseSourceUrl,
+  safeLimit,
+  safeOffset,
+} from './utils/validation';
 import { logger } from './utils/logger';
 
 function errorMessage(error: unknown): string {
@@ -23,11 +31,37 @@ function errorMessage(error: unknown): string {
 }
 
 export function registerIpcHandlers(mainWindow: BrowserWindow): void {
+  // Every channel goes through one guard. A frame other than the app's own
+  // main document must never reach the privileged database/player API.
+  type Handler = (event: IpcMainInvokeEvent, ...args: any[]) => unknown;
+  const trusted = (event: { sender: unknown; senderFrame?: { url: string } | null }): boolean =>
+    isTrustedIpcSender(event.sender, event.senderFrame?.url, mainWindow);
+
+  const handle = (channel: string, listener: Handler): void => {
+    ipcMain.handle(channel, (event, ...args) => {
+      if (!trusted(event)) {
+        logger.warn('Blocked IPC from untrusted frame', { channel });
+        return undefined;
+      }
+      return listener(event, ...args);
+    });
+  };
+
+  const on = (channel: string, listener: Handler): void => {
+    ipcMain.on(channel, (event, ...args) => {
+      if (!trusted(event)) {
+        logger.warn('Blocked event from untrusted frame', { channel });
+        return;
+      }
+      listener(event, ...args);
+    });
+  };
+
   // ============================================================
   // Database Handlers
   // ============================================================
 
-  ipcMain.handle('db:getMovies', async (_, options: {
+  handle('db:getMovies', async (_, options: {
     category?: string;
     excludeCategories?: string[];
     kind?: 0 | 1;
@@ -41,8 +75,16 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
     sortOrder?: 'asc' | 'desc';
   }) => {
     const db = getDatabase();
-    const { category, excludeCategories, kind, year, ratingMin, limit, offset, sortBy = 'added', sortOrder = 'desc' } = options;
-    
+    const input = options ?? {};
+    const { category, kind, sortBy = 'added', sortOrder = 'desc' } = input;
+    const limit = safeLimit(input.limit, 50);
+    const offset = safeOffset(input.offset);
+    const year = finiteNumberInRange(input.year, 0, 9999);
+    const ratingMin = finiteNumberInRange(input.ratingMin, 0, 10);
+    const excludeCategories = Array.isArray(input.excludeCategories)
+      ? input.excludeCategories.filter((name): name is string => typeof name === 'string').slice(0, 20)
+      : [];
+
     let sql = 'SELECT * FROM movies WHERE 1=1';
     const params: unknown[] = [];
     
@@ -90,7 +132,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
     return { movies, total };
   });
 
-  ipcMain.handle('db:getYears', async (_, options: {
+  handle('db:getYears', async (_, options: {
     category?: string;
     excludeCategories?: string[];
     kind?: 0 | 1;
@@ -127,12 +169,13 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
     return rows.map((row) => row.year);
   });
 
-  ipcMain.handle('db:getMovie', async (_, id: number) => {
+  handle('db:getMovie', async (_, id: unknown) => {
+    if (!isValidMovieId(id)) return null;
     const db = getDatabase();
     return db.prepare('SELECT * FROM movies WHERE id = ?').get(id);
   });
 
-  ipcMain.handle('db:search', async (_, query: string, limit = 50) => {
+  handle('db:search', async (_, query: string, limit = 50) => {
     const db = getDatabase();
     // Strip characters that FTS5 treats as query syntax so user input cannot
     // produce a malformed MATCH expression.
@@ -163,7 +206,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
     }
   });
 
-  ipcMain.handle('db:getCategories', async () => {
+  handle('db:getCategories', async () => {
     const db = getDatabase();
     return db.prepare(`
       SELECT category, COUNT(*) as count
@@ -174,7 +217,8 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
     `).all();
   });
 
-  ipcMain.handle('db:getEpisodes', async (_, movieId: number) => {
+  handle('db:getEpisodes', async (_, movieId: unknown) => {
+    if (!isValidMovieId(movieId)) return [];
     const db = getDatabase();
     return db.prepare(`
       SELECT * FROM episodes
@@ -183,11 +227,15 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
     `).all(movieId);
   });
 
-  ipcMain.handle('db:getContinueWatching', async (_, limit: number) => {
-    return queryContinueWatching(getDatabase(), limit);
+  handle('db:getContinueWatching', async (_, limit: unknown) => {
+    return queryContinueWatching(getDatabase(), safeLimit(limit, 10));
   });
 
-  ipcMain.handle('db:saveProgress', async (_, href: string, position: number, duration: number) => {
+  handle('db:saveProgress', async (_, href: unknown, position: unknown, duration: unknown) => {
+    if (!isValidHref(href)) return;
+    const safePosition = finiteNumberInRange(position, 0, 86400);
+    const safeDuration = finiteNumberInRange(duration, 0, 86400);
+    if (safePosition === null || safeDuration === null) return;
     const db = getDatabase();
     db.prepare(`
       INSERT INTO progress (href, movie_id, position, duration, updated_at)
@@ -197,10 +245,10 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
         position = excluded.position,
         duration = excluded.duration,
         updated_at = strftime('%s', 'now')
-    `).run(href, href, position, duration);
+    `).run(href, href, safePosition, safeDuration);
   });
 
-  ipcMain.handle('db:clearProgress', async (_, href: unknown) => {
+  handle('db:clearProgress', async (_, href: unknown) => {
     if (typeof href !== 'string' || !href.trim()) {
       return { ok: false, error: 'Invalid progress href' };
     }
@@ -212,7 +260,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
     }
   });
 
-  ipcMain.handle('db:getWatchHistory', async (_, limit: unknown) => {
+  handle('db:getWatchHistory', async (_, limit: unknown) => {
     const safeLimit = Number.isInteger(limit) && (limit as number) > 0
       ? Math.min(limit as number, 200) : 100;
     try {
@@ -223,7 +271,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
     }
   });
 
-  ipcMain.handle('db:clearContinueWatching', async (_, movieId: unknown) => {
+  handle('db:clearContinueWatching', async (_, movieId: unknown) => {
     if (!isValidMovieId(movieId)) {
       return { ok: false, error: 'Invalid movie id' };
     }
@@ -235,7 +283,8 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
     }
   });
 
-  ipcMain.handle('db:markWatched', async (_, href: string) => {
+  handle('db:markWatched', async (_, href: unknown) => {
+    if (!isValidHref(href)) return;
     const db = getDatabase();
     db.prepare(`
       INSERT INTO progress (href, movie_id, watched, updated_at)
@@ -247,7 +296,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
     `).run(href, href);
   });
 
-  ipcMain.handle('db:setWatched', async (_, href: unknown, watched: unknown) => {
+  handle('db:setWatched', async (_, href: unknown, watched: unknown) => {
     const flag = normalizeWatchedFlag(watched);
     if (typeof href !== 'string' || !href.trim() || flag === null) {
       return { ok: false, watched: 0, error: 'Invalid watched input' };
@@ -260,7 +309,8 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
     }
   });
 
-  ipcMain.handle('db:getProgress', async (_, href: string) => {
+  handle('db:getProgress', async (_, href: unknown) => {
+    if (!isValidHref(href)) return null;
     const db = getDatabase();
     return db.prepare(`
       SELECT position, duration, watched FROM progress WHERE href = ?
@@ -271,7 +321,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
   // Watchlist Handlers
   // ============================================================
 
-  ipcMain.handle('watchlist:get', async (_, limit?: number, offset?: number) => {
+  handle('watchlist:get', async (_, limit?: number, offset?: number) => {
     const safeLimit = Number.isInteger(limit) && (limit as number) > 0
       ? Math.min(limit as number, 200) : 50;
     const safeOffset = Number.isInteger(offset) && (offset as number) >= 0 ? offset as number : 0;
@@ -282,7 +332,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
     }
   });
 
-  ipcMain.handle('watchlist:add', async (_, movieId: unknown) => {
+  handle('watchlist:add', async (_, movieId: unknown) => {
     if (!isValidMovieId(movieId)) return { ok: false, error: 'Invalid movie id' };
     try {
       getDatabaseService().addToWatchlist(movieId);
@@ -292,7 +342,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
     }
   });
 
-  ipcMain.handle('watchlist:remove', async (_, movieId: unknown) => {
+  handle('watchlist:remove', async (_, movieId: unknown) => {
     if (!isValidMovieId(movieId)) return { ok: false, error: 'Invalid movie id' };
     try {
       getDatabaseService().removeFromWatchlist(movieId);
@@ -302,7 +352,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
     }
   });
 
-  ipcMain.handle('watchlist:toggle', async (_, movieId: unknown) => {
+  handle('watchlist:toggle', async (_, movieId: unknown) => {
     if (!isValidMovieId(movieId)) {
       return { ok: false, watchlisted: false, error: 'Invalid movie id' };
     }
@@ -317,7 +367,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
     }
   });
 
-  ipcMain.handle('watchlist:has', async (_, movieId: unknown) => {
+  handle('watchlist:has', async (_, movieId: unknown) => {
     if (!isValidMovieId(movieId)) {
       return { ok: false, watchlisted: false, error: 'Invalid movie id' };
     }
@@ -332,7 +382,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
   // Favorites (separate from the watchlist)
   // ============================================================
 
-  ipcMain.handle('favorite:get', async () => {
+  handle('favorite:get', async () => {
     try {
       const service = getDatabaseService();
       return {
@@ -345,7 +395,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
     }
   });
 
-  ipcMain.handle('favorite:add', async (_, movieId: unknown) => {
+  handle('favorite:add', async (_, movieId: unknown) => {
     if (!isValidMovieId(movieId)) {
       return { ok: false, favorite: false, error: 'Invalid movie id' };
     }
@@ -357,7 +407,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
     }
   });
 
-  ipcMain.handle('favorite:remove', async (_, movieId: unknown) => {
+  handle('favorite:remove', async (_, movieId: unknown) => {
     if (!isValidMovieId(movieId)) {
       return { ok: false, favorite: false, error: 'Invalid movie id' };
     }
@@ -369,7 +419,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
     }
   });
 
-  ipcMain.handle('favorite:toggle', async (_, movieId: unknown) => {
+  handle('favorite:toggle', async (_, movieId: unknown) => {
     if (!isValidMovieId(movieId)) {
       return { ok: false, favorite: false, error: 'Invalid movie id' };
     }
@@ -380,7 +430,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
     }
   });
 
-  ipcMain.handle('favorite:has', async (_, movieId: unknown) => {
+  handle('favorite:has', async (_, movieId: unknown) => {
     if (!isValidMovieId(movieId)) {
       return { ok: false, favorite: false, error: 'Invalid movie id' };
     }
@@ -395,14 +445,15 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
   // Batched Home Handlers
   // ============================================================
 
-  ipcMain.handle('home:get', async () => getHomeData());
+  handle('home:get', async () => getHomeData());
 
   // ============================================================
   // Crawler Handlers
   // ============================================================
 
-  ipcMain.handle('crawler:start', async (_, sourceId?: number) => {
+  handle('crawler:start', async (_, sourceId?: unknown) => {
     if (sourceId !== undefined) {
+      if (!isValidMovieId(sourceId)) return;
       await crawlerService.startScan(sourceId);
     } else {
       // Scan all enabled sources sequentially
@@ -416,11 +467,11 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
     }
   });
 
-  ipcMain.handle('crawler:stop', async () => {
+  handle('crawler:stop', async () => {
     crawlerService.stopScan();
   });
 
-  ipcMain.handle('crawler:status', async () => {
+  handle('crawler:status', async () => {
     return crawlerService.getStatus();
   });
 
@@ -443,7 +494,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
   // Metadata (Cinemeta)
   // ============================================================
 
-  ipcMain.handle('meta:get', async (_, movieId: number) => {
+  handle('meta:get', async (_, movieId: number) => {
     if (!isValidMovieId(movieId)) {
       return { ok: false, data: null, error: 'Invalid movie id' };
     }
@@ -454,7 +505,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
     }
   });
 
-  ipcMain.handle('meta:getCached', async (_, movieId: number) => {
+  handle('meta:getCached', async (_, movieId: number) => {
     if (!isValidMovieId(movieId)) {
       return { ok: false, data: null, error: 'Invalid movie id' };
     }
@@ -466,7 +517,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
   });
 
   // kind/limit are plain scalars; no objects or prototypes cross this boundary.
-  ipcMain.handle('meta:getTrendingMovies', async (_, kind: unknown, limit: unknown) => {
+  handle('meta:getTrendingMovies', async (_, kind: unknown, limit: unknown) => {
     if (kind !== 'movie' && kind !== 'series') {
       return { ok: false, items: [], error: 'Invalid trending kind' };
     }
@@ -485,7 +536,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
   // Media Assets
   // ============================================================
 
-  ipcMain.handle('media:resolve', async (_, movieId: number) => {
+  handle('media:resolve', async (_, movieId: number) => {
     if (!Number.isInteger(movieId) || movieId <= 0) {
       throw new Error('Invalid movie id');
     }
@@ -496,15 +547,16 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
   // Player Handlers
   // ============================================================
 
-  ipcMain.handle('player:getAvailable', async () => {
+  handle('player:getAvailable', async () => {
     return playerService.getAvailablePlayers();
   });
 
-  ipcMain.handle('player:play', async (_, url: string, options?: playerService.PlayOptions) => {
+  handle('player:play', async (_, url: string, options?: playerService.PlayOptions) => {
     return playerService.play(url, options);
   });
 
-  ipcMain.handle('player:openDownload', async (_, player: 'vlc' | 'potplayer') => {
+  handle('player:openDownload', async (_, player: unknown) => {
+    if (player !== 'vlc' && player !== 'potplayer') return;
     playerService.openPlayerDownload(player);
   });
 
@@ -512,36 +564,54 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
   // Sources Handlers
   // ============================================================
 
-  ipcMain.handle('sources:getAll', async () => {
+  handle('sources:getAll', async () => {
     const db = getDatabase();
     return db.prepare('SELECT * FROM sources ORDER BY name').all();
   });
 
-  ipcMain.handle('sources:add', async (_, source: { name: string; baseUrl: string }) => {
+  handle('sources:add', async (_, source: unknown) => {
+    const input = source as { name?: unknown; baseUrl?: unknown } | null;
+    const baseUrl = parseSourceUrl(input?.baseUrl);
+    const name = typeof input?.name === 'string' ? input.name.trim() : '';
+    if (!baseUrl || !name || name.length > 100) {
+      throw new Error('Invalid source name or URL');
+    }
     const db = getDatabase();
-    const result = db.prepare(`
-      INSERT INTO sources (name, base_url, format)
-      VALUES (?, ?, 'unknown')
-    `).run(source.name, source.baseUrl);
-    
-    return db.prepare('SELECT * FROM sources WHERE id = ?').get(result.lastInsertRowid);
+    try {
+      const result = db.prepare(`
+        INSERT INTO sources (name, base_url, format)
+        VALUES (?, ?, 'unknown')
+      `).run(name, baseUrl);
+      return db.prepare('SELECT * FROM sources WHERE id = ?').get(result.lastInsertRowid);
+    } catch (error) {
+      throw new Error(errorMessage(error));
+    }
   });
 
-  ipcMain.handle('sources:remove', async (_, id: number) => {
+  handle('sources:remove', async (_, id: unknown) => {
+    if (!isValidMovieId(id)) return { ok: false };
     const db = getDatabase();
     db.prepare('DELETE FROM sources WHERE id = ?').run(id);
+    return { ok: true };
   });
 
-  ipcMain.handle('sources:test', async (_, baseUrl: string) => {
+  handle('sources:test', async (_, baseUrl: unknown) => {
+    const url = parseSourceUrl(baseUrl);
+    if (!url) {
+      return { ok: false, format: null, error: 'Invalid source URL' };
+    }
     try {
-      const response = await fetch(baseUrl, { method: 'GET' });
+      const response = await fetch(url, {
+        method: 'GET',
+        signal: AbortSignal.timeout(10000),
+      });
       if (!response.ok) {
         return { ok: false, format: null, error: `HTTP ${response.status}` };
       }
-      
-      const html = await response.text();
+
+      const html = (await response.text()).slice(0, 2 * 1024 * 1024);
       const format = crawlerService.detectFormat(html);
-      
+
       return { ok: true, format };
     } catch (error) {
       return { ok: false, format: null, error: (error as Error).message };
@@ -552,15 +622,15 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
   // Update Handlers
   // ============================================================
 
-  ipcMain.handle('update:getStatus', async () => {
+  handle('update:getStatus', async () => {
     return getUpdateService().getStatus();
   });
 
-  ipcMain.handle('update:check', async () => {
+  handle('update:check', async () => {
     return getUpdateService().check();
   });
 
-  ipcMain.handle('update:download', async () => {
+  handle('update:download', async () => {
     try {
       await getUpdateService().download();
       return { ok: true, error: null };
@@ -569,7 +639,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
     }
   });
 
-  ipcMain.handle('update:install', () => {
+  handle('update:install', () => {
     try {
       getUpdateService().install();
       return { ok: true, error: null };
@@ -578,7 +648,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
     }
   });
 
-  ipcMain.handle('update:getVersion', async () => {
+  handle('update:getVersion', async () => {
     return app.getVersion();
   });
 
@@ -586,11 +656,11 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
   // Window Handlers
   // ============================================================
 
-  ipcMain.on('window:minimize', () => {
+  on('window:minimize', () => {
     mainWindow.minimize();
   });
 
-  ipcMain.on('window:maximize', () => {
+  on('window:maximize', () => {
     if (mainWindow.isMaximized()) {
       mainWindow.unmaximize();
     } else {
@@ -598,15 +668,15 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
     }
   });
 
-  ipcMain.on('window:close', () => {
+  on('window:close', () => {
     mainWindow.close();
   });
 
-  ipcMain.on('window:toggleFullscreen', () => {
+  on('window:toggleFullscreen', () => {
     mainWindow.setFullScreen(!mainWindow.isFullScreen());
   });
 
-  ipcMain.handle('window:isMaximized', () => {
+  handle('window:isMaximized', () => {
     return mainWindow.isMaximized();
   });
 

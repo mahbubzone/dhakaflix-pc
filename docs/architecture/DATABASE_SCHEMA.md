@@ -50,7 +50,6 @@ CREATE TABLE movies (
 CREATE INDEX idx_movies_source ON movies(source_id);
 CREATE INDEX idx_movies_category_added ON movies(category, added DESC);
 CREATE INDEX idx_movies_kind ON movies(kind);
-CREATE INDEX idx_movies_scan ON movies(scan_id);
 ```
 
 ### movies_fts
@@ -94,7 +93,6 @@ CREATE TABLE episodes (
 );
 
 CREATE INDEX idx_episodes_movie ON episodes(movie_id);
-CREATE INDEX idx_episodes_order ON episodes(movie_id, season, episode);
 ```
 
 ### dirs
@@ -123,7 +121,6 @@ CREATE TABLE progress (
   updated_at INTEGER DEFAULT (strftime('%s', 'now'))
 );
 
-CREATE INDEX idx_progress_movie ON progress(movie_id);
 CREATE INDEX idx_progress_updated ON progress(updated_at DESC);
 ```
 
@@ -142,10 +139,15 @@ CREATE TABLE metadata (
   genres TEXT,  -- JSON array
   poster_url TEXT,
   backdrop_url TEXT,
-  fetched_at INTEGER DEFAULT (strftime('%s', 'now'))
+  fetched_at INTEGER DEFAULT (strftime('%s', 'now')),
+  logo_url TEXT,
+  "cast" TEXT,
+  director TEXT,
+  awards TEXT,
+  trailers TEXT
 );
 
-CREATE INDEX idx_metadata_imdb ON metadata(imdb_id);
+-- imdb_id = '' is a cached miss, valid for 24h. Positive rows do not expire.
 ```
 
 ### settings
@@ -172,28 +174,19 @@ PRAGMA temp_store = MEMORY;
 
 ## Migration Strategy
 
-Migrations stored in `migrations/` folder, applied in order by version number.
+Migrations are inline in `src/main/services/database.ts` (`runMigrations`), applied in `user_version` order. There is no `migrations/` folder. Current schema version: 6.
 
-```
-migrations/
-├── 001_initial.sql
-├── 002_add_runtime.sql
-└── ...
-```
-
-Migration runner:
+Each migration runs inside one `better-sqlite3` transaction together with its `user_version` bump, so an interrupted run cannot leave a half-applied schema. Additive columns go through `addColumnIfMissing` to keep old and partially migrated databases resumable.
 
 ```typescript
-function migrate(db: Database) {
-  const current = db.pragma('user_version', { simple: true }) as number;
-  
-  for (const file of fs.readdirSync('migrations').sort()) {
-    const version = parseInt(file.split('_')[0]);
-    if (version > current) {
-      db.exec(fs.readFileSync(`migrations/${file}`, 'utf8'));
-      db.pragma(`user_version = ${version}`);
-    }
-  }
+for (const migration of migrations) {
+  if (migration.version <= currentVersion) continue;
+  const apply = database.transaction(() => {
+    if (migration.sql.trim()) database.exec(migration.sql);
+    migration.after?.(database);
+    database.pragma(`user_version = ${migration.version}`);
+  });
+  apply();
 }
 ```
 
@@ -221,17 +214,32 @@ LIMIT ?
 ```
 
 ### Continue Watching
+`queryContinueWatching` in `database.ts` returns one in-progress row per movie, including episode progress. The newest unfinished episode of a series wins. It also returns `progress_href` (the exact episode URL) plus `season` and `episode`.
+
 ```sql
-SELECT m.*, p.position, p.duration
+SELECT m.*, p.position, p.duration, p.href AS progress_href,
+       e.season AS season, e.episode AS episode
 FROM progress p
 JOIN movies m ON m.id = p.movie_id
-WHERE p.watched = 0 AND p.position > 0
+LEFT JOIN episodes e ON e.id = p.episode_id
+WHERE p.watched = 0 AND p.duration > 0 AND p.position > 0
+  AND p.position < p.duration * 0.95
+  AND p.id = (
+    SELECT p2.id FROM progress p2
+    WHERE p2.movie_id = p.movie_id
+      AND p2.watched = 0 AND p2.duration > 0 AND p2.position > 0
+      AND p2.position < p2.duration * 0.95
+    ORDER BY p2.updated_at DESC, p2.id DESC
+    LIMIT 1
+  )
 ORDER BY p.updated_at DESC
 LIMIT ?
 ```
 
 ### Mark and sweep (after scan)
+Only runs when every directory was listed successfully. A failed or suddenly empty listing blocks the sweep for that source, because its movies keep an older `scan_id` and deleting them would cascade to progress, watchlist and favorites.
+
 ```sql
 DELETE FROM movies
-WHERE source_id = ? AND scan_id != ?
+WHERE source_id = ? AND scan_id < ?
 ```

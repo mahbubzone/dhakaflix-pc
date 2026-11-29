@@ -10,14 +10,21 @@
 
 import { app, BrowserWindow, shell, session } from 'electron';
 import path from 'path';
+import { pathToFileURL } from 'url';
 import { initDatabase, closeDatabase } from './services/database';
 import { registerIpcHandlers } from './ipc';
 import { getUpdateService } from './services/updater';
 import { ensureDirectories } from './utils/paths';
 import { logger } from './utils/logger';
 import { config } from './services/config';
+import {
+  isAllowedExternalUrl,
+  isAllowedNavigation,
+} from './utils/validation';
 
-const isDev = process.env.NODE_ENV === 'development';
+// NODE_ENV alone is user-settable; a packaged build must never load the dev
+// server with the privileged preload attached.
+const isDev = !app.isPackaged && process.env.NODE_ENV === 'development';
 
 let mainWindow: BrowserWindow | null = null;
 
@@ -57,6 +64,8 @@ const CSP_DEV = [
   "object-src 'none'",
   FRAME_SRC,
 ].join('; ');
+
+const RENDERER_FILE_URL = pathToFileURL(path.join(__dirname, '../renderer/index.html')).href;
 
 function applyContentSecurityPolicy(): void {
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
@@ -143,6 +152,15 @@ async function createWindow(): Promise<void> {
   mainWindow.on('maximize', saveBounds);
   mainWindow.on('unmaximize', saveBounds);
 
+  // Block remote navigation of the main frame before any content loads. The
+  // preload API is powerful; it must never be attached to a foreign document.
+  mainWindow.webContents.on('will-navigate', (event, url) => {
+    if (!isAllowedNavigation(url, isDev, RENDERER_FILE_URL)) {
+      event.preventDefault();
+      logger.warn('Blocked main-frame navigation', { url });
+    }
+  });
+
   // Load renderer
   if (isDev) {
     await mainWindow.loadURL('http://localhost:5173');
@@ -156,9 +174,14 @@ async function createWindow(): Promise<void> {
     mainWindow?.show();
   });
 
-  // Handle external links
+  // Handle external links. Custom protocol handlers (file:, smb:, ms-settings:)
+  // must never be handed to Windows from renderer-controlled content.
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    shell.openExternal(url);
+    if (isAllowedExternalUrl(url)) {
+      shell.openExternal(url);
+    } else {
+      logger.warn('Blocked external link');
+    }
     return { action: 'deny' };
   });
 

@@ -54,8 +54,8 @@
 │  │  │  └─────────┘  └─────────┘  └─────────┘  └─────────┘            │ │   │
 │  │  │                                                                   │ │   │
 │  │  │  ┌─────────────────────────────────────────────────────────┐    │ │   │
-│  │  │  │                   Zustand Store                          │    │ │   │
-│  │  │  │              (movies, progress, settings)                │    │ │   │
+│  │  │  │          React hooks + small module stores              │    │ │   │
+│  │  │  │       (watchlist, poster and metadata caches)           │    │ │   │
 │  │  │  └─────────────────────────────────────────────────────────┘    │ │   │
 │  │  └─────────────────────────────────────────────────────────────────┘ │   │
 │  └──────────────────────────────────────────────────────────────────────┘   │
@@ -75,7 +75,7 @@
 |---------|------------------|
 | **Main** | Database, crawler, config, player launch, updates, IPC handling |
 | **Preload** | Expose typed API via contextBridge only |
-| **Renderer** | React UI, user interaction, state management via Zustand |
+| **Renderer** | React UI, user interaction, state via hooks and small module stores |
 
 ## Data Flow
 
@@ -110,7 +110,7 @@ Poster visible → Renderer requests metadata → Main checks cache
 |----------|--------|-----------|
 | No internal player | VLC/PotPlayer external | Full codec support, simpler codebase |
 | SQLite sync API | better-sqlite3 | Simpler than async, WAL handles concurrency |
-| State management | Zustand | Lightweight, sufficient for desktop app |
+| State management | React hooks + small module stores | No extra state dependency; shared caches stay local to each hook |
 | IPC pattern | invoke/handle | Request-response, typed, error handling |
 | Parser strategy | Regex-based | Fast, no DOM parsing overhead |
 

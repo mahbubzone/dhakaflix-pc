@@ -51,22 +51,29 @@ new BrowserWindow({
 
 ### Content Security Policy
 
+Applied as a response header to the main-frame document only. ISP listings are plain HTTP, so img/media/connect allow any http(s) host; scripts remain `'self'`. Frames are limited to the two YouTube hosts used by the trailer lightbox.
+
 ```
 default-src 'self';
 script-src 'self';
 style-src 'self' 'unsafe-inline';
-img-src 'self' data: https://images.metahub.space http://172.16.*;
-connect-src 'self' https://v3-cinemeta.strem.io http://172.16.*;
-frame-src 'none';
+img-src 'self' data: blob: http: https:;
+media-src 'self' http: https:;
+connect-src 'self' http: https:;
+font-src 'self' data:;
+frame-src https://www.youtube-nocookie.com https://www.youtube.com;
 object-src 'none';
+base-uri 'none';
+form-action 'none';
 ```
 
 ### IPC Security
 
 1. **Allowlist channels** — Only defined channels exposed via contextBridge
 2. **No raw ipcRenderer** — Never expose `ipcRenderer.send` directly
-3. **Input validation** — All IPC arguments validated in main process
-4. **Type safety** — TypeScript interfaces for all IPC
+3. **Frame check** — Every handler verifies the sender is the app's own main frame and that its URL still matches the window's current URL
+4. **Input validation** — Ids, hrefs, paging, numbers and source URLs are bounded in `utils/validation.ts` before any handler runs
+5. **Type safety** — TypeScript interfaces for all IPC
 
 ```typescript
 // NEVER do this
@@ -93,15 +100,21 @@ function validateMediaUrl(url: string): void {
     throw new Error(`Blocked protocol: ${parsed.protocol}`);
   }
   
-  // Host validation (ISP range or configured source)
-  const isISP = /^172\.16\.\d{1,3}\.\d{1,3}$/.test(parsed.hostname);
-  const isConfigured = sources.some(s => new URL(s.baseUrl).hostname === parsed.hostname);
-  
-  if (!isISP && !isConfigured) {
+  // Host must match a configured source. `player.ts:isAllowedPlaybackUrl`
+  // implements this by reading base_url from the sources table.
+  const configured = sources.some(s => {
+    try { return new URL(s.baseUrl).hostname === parsed.hostname; }
+    catch { return false; }
+  });
+  if (!configured) {
     throw new Error(`Blocked host: ${parsed.hostname}`);
   }
 }
 ```
+
+### Navigation and external links
+
+The main frame may only navigate to the app's own document (`file://` in production, `http://localhost:5173` in development). `will-navigate` denies anything else before a foreign document can inherit the preload API. `setWindowOpenHandler` forwards only `http:` and `https:` links to Windows; `file:`, `smb:`, `ms-settings:` and other protocol handlers are refused.
 
 ### SQL Injection Prevention
 

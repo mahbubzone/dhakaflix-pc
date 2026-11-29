@@ -41,6 +41,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Included unfinished episode progress in Continue Watching, resuming the exact episode instead of the series folder, and cleared all unfinished rows when removing a title from the rail.
 - Replaced Home genre rails with a Hidden Gems collection that excludes trending titles and the loaded Top Rated rail, and removed the misleading Recently Added and Top Rated See All controls.
 - Based Picked for You on real watch history instead of unfinished rows only, and showed readable episode names instead of release filenames.
+- Bounded IPC arguments and limited every IPC channel, including window events, to the app's own frame.
+- Limited production main-frame navigation to the exact app document instead of any `file:` URL.
+- Restricted external playback to configured source hosts, and blocked non-http(s) external links and foreign main-frame navigation.
+- Corrected architecture, database, security and IPC documentation to match the implementation.
 
 ## [0.4.6] - 2026-11-28
 
