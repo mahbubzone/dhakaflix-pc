@@ -11,6 +11,7 @@ import FilterBar from '../components/media/FilterBar';
 import PosterGrid from '../components/media/PosterGrid';
 import { useSearch } from '../hooks/useMovies';
 import { useCatalogMetadata } from '../hooks/useCatalogMetadata';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 import {
   applyCatalogFilters,
   DEFAULT_CATALOG_FILTERS,
@@ -36,6 +37,8 @@ export default function Search({ onMovieSelect, onClose, query, onQueryChange }:
   const [filters, setFilters] = useState<CatalogFilters>(DEFAULT_CATALOG_FILTERS);
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const inputRef = useRef<HTMLInputElement>(null);
+  const modalRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(modalRef);
 
   const externalQuery = query ?? '';
   const hasResults = results.length > 0;
@@ -88,6 +91,7 @@ export default function Search({ onMovieSelect, onClose, query, onQueryChange }:
       }}
     >
       <div
+        ref={modalRef}
         className="search-modal dialog"
         role="dialog"
         aria-modal="true"

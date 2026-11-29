@@ -15,6 +15,7 @@ import {
   getAvailableYears,
 } from '../utils/filters';
 import { parseGenres } from '../utils/metadata';
+import { getCategoryLabel } from '../utils/homeTabs';
 import type { Movie } from '../types';
 import './Category.css';
 
@@ -27,6 +28,10 @@ export default function Category({ category, onMovieSelect }: CategoryProps) {
   const [filters, setFilters] = useState(DEFAULT_CATALOG_FILTERS);
 
   const isRecent = category === '__recent__';
+  const heading = category === '__movies__' ? 'Movies'
+    : category === '__series__' ? 'Series'
+      : category === '__recent__' ? 'Recently Added'
+        : getCategoryLabel(category);
 
   // Exact years filter in SQL. A decade value never reaches this view, but the
   // guard keeps the IPC argument a real number.
@@ -73,6 +78,9 @@ export default function Category({ category, onMovieSelect }: CategoryProps) {
 
   return (
     <div className="category">
+      <header className="page-heading">
+        <h1>{heading}</h1>
+      </header>
       <FilterBar
         filters={filters}
         onChange={setFilters}

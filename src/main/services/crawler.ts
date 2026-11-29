@@ -410,12 +410,13 @@ class CrawlerService extends EventEmitter {
         return parseNginx(href, html);
       case 'apache':
         return parseApache(href, html);
-      default:
+      default: {
         // Try h5ai first (most common for DhakaFlix), then others
         let entries = parseH5ai(href, html);
         if (entries.length === 0) entries = parseNginx(href, html);
         if (entries.length === 0) entries = parseApache(href, html);
         return entries;
+      }
     }
   }
 

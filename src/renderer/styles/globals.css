@@ -44,7 +44,7 @@
   --color-glass-tint: rgba(25, 31, 40, 0.62);
   --color-highlight: rgba(255, 255, 255, 0.10);
   --shadow-glass-soft: 0 8px 30px rgba(0, 0, 0, 0.28);
-  --blur-glass: 20px;
+  --blur-glass: 16px;
 
   /* Text */
   --color-text-primary: #F3F5F8;
@@ -112,7 +112,7 @@
   --shadow-3: 0 24px 56px rgba(0, 0, 0, 0.52);
   --shadow-glass: 0 8px 24px rgba(0, 0, 0, 0.28);
 
-  /* Blur: nav glass 20px, overlay glass 12–16px (refinement spec 16–24px nav) */
+  /* Blur: nav glass 16px, overlay glass 8–12px; never stack two blurred layers. */
   --blur-subtle: 8px;
   --blur-medium: 12px;
   --blur-strong: 16px;
@@ -225,6 +225,22 @@
 
   /* Single shared motion token for interactive transitions. */
   --transition: var(--motion-hover) var(--ease-standard);
+}
+
+/* Shared page title for catalogue screens. Both views use the same block so
+ * filter geometry stays identical. */
+.page-heading {
+  padding: 0 0 6px;
+}
+
+.page-heading h1 {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: var(--type-page-title);
+  font-weight: var(--weight-page-title);
+  letter-spacing: var(--tracking-page-title);
+  line-height: var(--leading-page-title);
+  color: var(--color-text-primary);
 }
 
 *,

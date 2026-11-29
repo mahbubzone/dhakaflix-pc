@@ -45,12 +45,14 @@ describe('UpdateService', () => {
 
   beforeEach(() => {
     jest.resetModules();
-    autoUpdaterMock = require('electron-updater').autoUpdater as AutoUpdaterMock;
+    autoUpdaterMock = jest.requireMock('electron-updater').autoUpdater as AutoUpdaterMock;
     listeners = new Map();
     autoUpdaterMock.on.mockImplementation((event: string, handler: Handler) => {
       listeners.set(event, handler);
     });
 
+    // Real module; jest.resetModules above guarantees a fresh instance.
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
     const updaterModule = require('../main/services/updater') as typeof import('../main/services/updater');
     service = updaterModule.getUpdateService();
     fakeWindow = {

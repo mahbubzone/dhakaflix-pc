@@ -24,6 +24,7 @@ import {
 } from '../../utils/metadata';
 import { formatPosition, progressPercent } from '../../utils/format';
 import { formatEpisodeTitle } from '../../utils/episodeTitle';
+import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { resumePositionFor } from '../../utils/playbackProgress';
 import type { Episode, Movie, MovieWithProgress } from '../../types';
 import './DetailModal.css';
@@ -54,6 +55,8 @@ export default function DetailModal({ movie, onClose }: DetailModalProps) {
   const [toast, setToast] = useState<string | null>(null);
   const [trailerOpen, setTrailerOpen] = useState(false);
   const toastTimer = useRef<number | undefined>(undefined);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(dialogRef);
 
   const isSeries = movie.kind === 1;
   const usable = isMetadataUsable(metadata);
@@ -204,7 +207,7 @@ export default function DetailModal({ movie, onClose }: DetailModalProps) {
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <div className="detail dialog">
+      <div ref={dialogRef} className="detail dialog">
         <div className="detail__hero">
           {backdropSrc && (
             <img

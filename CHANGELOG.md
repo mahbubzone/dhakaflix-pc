@@ -45,6 +45,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Limited production main-frame navigation to the exact app document instead of any `file:` URL.
 - Restricted external playback to configured source hosts, and blocked non-http(s) external links and foreign main-frame navigation.
 - Corrected architecture, database, security and IPC documentation to match the implementation.
+- Trapped focus inside dialogs and restored it to the trigger on close, including nested dialogs.
+- Added matching page titles to catalogue and watchlist views, and reduced navigation blur to the specified 16px.
+- Fixed the last three lint errors in the updater test and crawler parser.
 
 ## [0.4.6] - 2026-11-28
 

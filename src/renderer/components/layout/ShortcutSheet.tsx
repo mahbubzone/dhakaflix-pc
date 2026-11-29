@@ -2,8 +2,9 @@
  * Keyboard shortcut reference, opened with `?`.
  */
 
-import React, { useEffect, useRef } from 'react';
+import React, { useRef } from 'react';
 import Icon from '../common/Icon';
+import { useFocusTrap } from '../../hooks/useFocusTrap';
 import './ShortcutSheet.css';
 
 interface ShortcutSheetProps {
@@ -25,31 +26,15 @@ const SHORTCUTS: { keys: string[]; label: string }[] = [
 
 export default function ShortcutSheet({ open, onClose }: ShortcutSheetProps) {
   const closeRef = useRef<HTMLButtonElement>(null);
-  const previousFocus = useRef<HTMLElement | null>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    previousFocus.current = document.activeElement as HTMLElement | null;
-    closeRef.current?.focus();
-
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Tab') return;
-      // Single focusable control: keep focus inside the dialog.
-      event.preventDefault();
-      closeRef.current?.focus();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => {
-      window.removeEventListener('keydown', onKeyDown);
-      previousFocus.current?.focus();
-    };
-  }, [open]);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(dialogRef, open);
 
   if (!open) return null;
 
   return (
     <div className="shortcuts-overlay dialog-backdrop" role="presentation" onMouseDown={onClose}>
       <div
+        ref={dialogRef}
         className="shortcuts dialog"
         role="dialog"
         aria-modal="true"

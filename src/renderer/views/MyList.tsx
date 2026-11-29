@@ -64,6 +64,9 @@ export default function MyList({ onMovieSelect }: MyListProps) {
         </div>
       ) : (
         <>
+          <header className="page-heading">
+            <h1>My List</h1>
+          </header>
           <FilterBar
             filters={filters}
             onChange={setFilters}

@@ -8,6 +8,7 @@
 
 import React, { useEffect, useRef } from 'react';
 import Icon from '../common/Icon';
+import { useFocusTrap } from '../../hooks/useFocusTrap';
 import './TrailerModal.css';
 
 interface TrailerModalProps {
@@ -18,6 +19,8 @@ interface TrailerModalProps {
 
 export default function TrailerModal({ youtubeId, title, onClose }: TrailerModalProps) {
   const closeRef = useRef<HTMLButtonElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(dialogRef);
 
   useEffect(() => {
     closeRef.current?.focus();
@@ -41,7 +44,7 @@ export default function TrailerModal({ youtubeId, title, onClose }: TrailerModal
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <div className="trailer-lightbox dialog">
+      <div ref={dialogRef} className="trailer-lightbox dialog">
         <button
           ref={closeRef}
           className="trailer-lightbox__close"
