@@ -6,7 +6,7 @@
  */
 
 import { app, ipcMain, BrowserWindow } from 'electron';
-import { getDatabase, getDatabaseService } from './services/database';
+import { getDatabase, getDatabaseService, queryContinueWatching } from './services/database';
 import { fetchMetadataForMovie } from './services/metadata';
 import { invalidateTrendingLocalCache, resolveTrendingMovies } from './services/trending';
 import { crawlerService } from './services/crawler';
@@ -183,17 +183,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
   });
 
   ipcMain.handle('db:getContinueWatching', async (_, limit: number) => {
-    const db = getDatabase();
-    return db.prepare(`
-      SELECT m.*, p.position, p.duration
-      FROM progress p
-      JOIN movies m ON m.id = p.movie_id
-      WHERE p.episode_id IS NULL
-        AND p.watched = 0 AND p.duration > 0 AND p.position > 0
-        AND p.position < p.duration * 0.95
-      ORDER BY p.updated_at DESC
-      LIMIT ?
-    `).all(limit);
+    return queryContinueWatching(getDatabase(), limit);
   });
 
   ipcMain.handle('db:saveProgress', async (_, href: string, position: number, duration: number) => {
@@ -215,6 +205,18 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
     }
     try {
       getDatabaseService().clearProgress(href);
+      return { ok: true, error: null };
+    } catch (error) {
+      return { ok: false, error: errorMessage(error) };
+    }
+  });
+
+  ipcMain.handle('db:clearContinueWatching', async (_, movieId: unknown) => {
+    if (!isValidMovieId(movieId)) {
+      return { ok: false, error: 'Invalid movie id' };
+    }
+    try {
+      getDatabaseService().clearUnfinishedProgressForMovie(movieId);
       return { ok: true, error: null };
     } catch (error) {
       return { ok: false, error: errorMessage(error) };

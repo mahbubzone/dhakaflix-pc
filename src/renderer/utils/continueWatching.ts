@@ -53,7 +53,8 @@ export function applyContinueWatchingEvent(
     return { ...UNCHANGED, watching: [...watching] };
   }
 
-  const index = watching.findIndex((item) => item.href === event.href
+  // A series card carries the exact episode href, not the parent folder URL.
+  const index = watching.findIndex((item) => (item.progress_href ?? item.href) === event.href
     && (event.movieId === null || item.id === event.movieId));
   const watched = isWatchedProgress(event.position, event.duration);
 
@@ -70,10 +71,11 @@ export function applyContinueWatchingEvent(
     return { watching: next, changed: true, needsFullRefresh: false };
   }
 
-  // A known href entering the rail needs one backend read for its movie row.
-  // Episode hrefs are not in the movie pool and are ignored here.
+  // A known href, or a new episode of a series already in the rail, needs one
+  // backend read to rebuild the row with its real title and metadata.
+  const knownSeries = watching.some((item) => item.id === event.movieId);
   if (event.movieId !== null && !watched && event.position > 0
-    && knownHrefs.has(event.href)) {
+    && (knownHrefs.has(event.href) || knownSeries)) {
     return { watching: [...watching], changed: false, needsFullRefresh: true };
   }
 

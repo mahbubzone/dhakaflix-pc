@@ -58,11 +58,38 @@ describe('Continue Watching event updates', () => {
     expect(result.needsFullRefresh).toBe(true);
   });
 
-  it('ignores episode hrefs and unknown or invalid events', () => {
-    const episode = event({ href: '/series/s01e01' });
+  it('ignores unknown episode hrefs and invalid events', () => {
+    const episode = event({ href: '/series/s01e01', movieId: 999 });
     expect(applyContinueWatchingEvent([], episode, new Set(['/movie-1'])).needsFullRefresh).toBe(false);
     expect(applyContinueWatchingEvent([], event({ position: null }), new Set(['/movie-1'])).changed).toBe(false);
     expect(applyContinueWatchingEvent([], event({ duration: 0 }), new Set(['/movie-1'])).changed).toBe(false);
+  });
+
+  it('updates an in-progress episode row by its exact href', () => {
+    const series: MovieWithProgress = {
+      ...movie(2, '/series'),
+      progress_href: '/series/s01e02',
+      season: 1,
+      episode: 2,
+    };
+    const result = applyContinueWatchingEvent(
+      [series],
+      event({ movieId: 2, href: '/series/s01e02', position: 55 }),
+      new Set(['/series'])
+    );
+    expect(result.changed).toBe(true);
+    expect(result.needsFullRefresh).toBe(false);
+    expect(result.watching[0].position).toBe(55);
+  });
+
+  it('requests one reload when a new episode of a known series starts', () => {
+    const result = applyContinueWatchingEvent(
+      [movie(2, '/series')],
+      event({ movieId: 2, href: '/series/s01e03' }),
+      new Set(['/series'])
+    );
+    expect(result.changed).toBe(false);
+    expect(result.needsFullRefresh).toBe(true);
   });
 
   it('keeps early-stopped titles in the rail', () => {

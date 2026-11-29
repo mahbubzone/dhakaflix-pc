@@ -38,6 +38,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Skipped the stale-title sweep when any directory fails or a populated listing becomes empty, preventing cascade loss of progress, watchlist entries and favorites.
 - Committed directory mtime watermarks only after a completed scan, so a cancelled scan cannot hide newly discovered titles.
 - Made migrations transactional and the v2 `logo_url` column addition idempotent.
+- Included unfinished episode progress in Continue Watching, resuming the exact episode instead of the series folder, and cleared all unfinished rows when removing a title from the rail.
 
 ## [0.4.6] - 2026-11-28
 

@@ -26,6 +26,14 @@ export interface Movie {
   seen: number;
 }
 
+export interface MovieWithProgress extends Movie {
+  position: number;
+  duration: number;
+  progress_href?: string;
+  season?: number | null;
+  episode?: number | null;
+}
+
 export interface Episode {
   id: number;
   movie_id: number;
@@ -122,7 +130,7 @@ export interface ClearProgressResult {
 }
 
 export interface HomeData {
-  watching: (Movie & { position: number; duration: number })[];
+  watching: MovieWithProgress[];
   recent: Movie[];
   categoryRows: { category: string; movies: Movie[] }[];
   watchlistCount: number;
@@ -218,7 +226,7 @@ const api = {
     getEpisodes: (movieId: number): Promise<Episode[]> =>
       ipcRenderer.invoke('db:getEpisodes', movieId),
 
-    getContinueWatching: (limit: number): Promise<(Movie & { position: number; duration: number })[]> =>
+    getContinueWatching: (limit: number): Promise<MovieWithProgress[]> =>
       ipcRenderer.invoke('db:getContinueWatching', limit),
 
     saveProgress: (href: string, position: number, duration: number): Promise<void> =>
@@ -232,6 +240,9 @@ const api = {
 
     clearProgress: (href: string): Promise<ClearProgressResult> =>
       ipcRenderer.invoke('db:clearProgress', href),
+
+    clearContinueWatching: (movieId: number): Promise<ClearProgressResult> =>
+      ipcRenderer.invoke('db:clearContinueWatching', movieId),
 
     getProgress: (href: string): Promise<{ position: number; duration: number; watched: number } | null> =>
       ipcRenderer.invoke('db:getProgress', href),

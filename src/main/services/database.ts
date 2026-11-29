@@ -362,6 +362,37 @@ export interface InsertEpisode {
   size: number;
 }
 
+/**
+ * Continue Watching rows, shared by the home payload, the IPC handler and the
+ * service method. One in-progress row per movie wins: for a series that is the
+ * newest unfinished episode, so a saved position is never shadowed by an
+ * older finished episode of the same title.
+ */
+export function queryContinueWatching(
+  database: Database.Database,
+  limit: number
+): MovieWithProgress[] {
+  return database.prepare(`
+    SELECT m.*, p.position, p.duration, p.href AS progress_href,
+           e.season AS season, e.episode AS episode
+    FROM progress p
+    JOIN movies m ON m.id = p.movie_id
+    LEFT JOIN episodes e ON e.id = p.episode_id
+    WHERE p.watched = 0 AND p.duration > 0 AND p.position > 0
+      AND p.position < p.duration * 0.95
+      AND p.id = (
+        SELECT p2.id FROM progress p2
+        WHERE p2.movie_id = p.movie_id
+          AND p2.watched = 0 AND p2.duration > 0 AND p2.position > 0
+          AND p2.position < p2.duration * 0.95
+        ORDER BY p2.updated_at DESC, p2.id DESC
+        LIMIT 1
+      )
+    ORDER BY p.updated_at DESC
+    LIMIT ?
+  `).all(limit) as MovieWithProgress[];
+}
+
 // ============================================================
 // Database Service Class
 // ============================================================
@@ -889,17 +920,7 @@ export class DatabaseService {
   }
 
   getContinueWatching(limit = 10): MovieWithProgress[] {
-    const sql = `
-      SELECT m.*, p.position, p.duration
-      FROM movies m
-      JOIN progress p ON m.id = p.movie_id
-      WHERE p.episode_id IS NULL
-        AND p.watched = 0 AND p.duration > 0 AND p.position > 0
-        AND p.position < p.duration * 0.95
-      ORDER BY p.updated_at DESC
-      LIMIT ?
-    `;
-    return this.db.prepare(sql).all(limit) as MovieWithProgress[];
+    return queryContinueWatching(this.db, limit);
   }
 
   getRecentlyAdded(limit = 20): Movie[] {
@@ -962,6 +983,26 @@ export class DatabaseService {
 
   clearProgress(href: string): void {
     this.stmts.clearProgress.run(href);
+  }
+
+  /** Episode id for a saved href, used when the renderer cannot resolve it yet. */
+  getEpisodeIdByHref(href: string): number | null {
+    const row = this.db.prepare('SELECT id FROM episodes WHERE href = ?').get(href) as
+      { id: number } | undefined;
+    return row?.id ?? null;
+  }
+
+  /**
+   * Clear every unfinished row for a title. A series can hold several saved
+   * episodes; removing just the visible one makes the rail come straight back.
+   */
+  clearUnfinishedProgressForMovie(movieId: number): number {
+    const result = this.db.prepare(`
+      DELETE FROM progress
+      WHERE movie_id = ? AND watched = 0 AND duration > 0 AND position > 0
+        AND position < duration * 0.95
+    `).run(movieId);
+    return result.changes;
   }
 
   // ============================================================

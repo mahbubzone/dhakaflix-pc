@@ -31,6 +31,9 @@ function ContinueCard({ movie, backdrop, onClick, onRemove }: ContinueCardProps)
   const percent = progressPercent(movie.position, movie.duration);
   const remaining = formatRemaining(Math.max(0, movie.duration - movie.position));
   const played = formatPosition(movie.position);
+  const episodeLine = movie.season != null && movie.episode != null
+    ? `S${movie.season} E${movie.episode}`
+    : null;
 
   const handleRemoveClick = (event: React.MouseEvent) => {
     event.stopPropagation();
@@ -66,7 +69,7 @@ function ContinueCard({ movie, backdrop, onClick, onRemove }: ContinueCardProps)
       onClick={onClick}
       onKeyDown={handleKeyDown}
       onMouseLeave={() => setConfirming(false)}
-      aria-label={`Resume ${movie.title}, ${remaining} left`}
+      aria-label={`Resume ${episodeLine ? `${episodeLine} of ` : ''}${movie.title}, ${remaining} left`}
     >
       <div className="continue-card__art">
         {imageSrc ? (
@@ -111,7 +114,9 @@ function ContinueCard({ movie, backdrop, onClick, onRemove }: ContinueCardProps)
       </div>
       <div className="continue-card__info">
         <div className="continue-card__title" title={movie.title}>{movie.title}</div>
-        <div className="continue-card__subtitle">Resume · {remaining} left</div>
+        <div className="continue-card__subtitle">
+          {episodeLine ? `${episodeLine} · ` : ''}Resume · {remaining} left
+        </div>
       </div>
       {played && <span className="continue-card__sr-only">Resuming from {played}</span>}
     </div>

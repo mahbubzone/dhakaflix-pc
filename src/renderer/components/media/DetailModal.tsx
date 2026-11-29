@@ -24,7 +24,7 @@ import {
 } from '../../utils/metadata';
 import { formatPosition, progressPercent } from '../../utils/format';
 import { resumePositionFor } from '../../utils/playbackProgress';
-import type { Episode, Movie } from '../../types';
+import type { Episode, Movie, MovieWithProgress } from '../../types';
 import './DetailModal.css';
 
 interface DetailModalProps {
@@ -35,7 +35,11 @@ interface DetailModalProps {
 export default function DetailModal({ movie, onClose }: DetailModalProps) {
   const { players, play, hasPlayer, openDownloadPage } = usePlayer();
   const { metadata, loading: metadataLoading } = useMetadata(movie);
-  const { progress, watched, trackingUnavailable, toggle: toggleWatched } = useWatched(movie.href, movie.id);
+  // Continue Watching cards carry the exact episode href. Resume that row
+  // instead of the series folder, which has no saved position.
+  const resumeHref = (movie as MovieWithProgress).progress_href ?? null;
+  const watchedHref = resumeHref ?? movie.href;
+  const { progress, watched, trackingUnavailable, toggle: toggleWatched } = useWatched(watchedHref, movie.id);
   const favorite = useIsFavorite(movie.id);
   const { toggle: toggleFavorite } = useFavorite();
   const watchlisted = useIsWatchlisted(movie.id);
@@ -118,11 +122,13 @@ export default function DetailModal({ movie, onClose }: DetailModalProps) {
   const handlePlay = async (url?: string, fromBeginning = false) => {
     if (!hasPlayer) return;
     setLoading(true);
-    const episode = episodes.find((item) => item.href === url);
-    const playUrl = url || resolvedVideo || movie.video || movie.href;
-    const playHref = episode?.href || movie.href;
+    // Main Resume has no explicit url; the exact episode lives in resumeHref.
+    const episode = episodes.find((item) => item.href === (url || resumeHref));
+    // An in-progress episode wins over the resolved "first episode" fallback.
+    const playUrl = url || resumeHref || resolvedVideo || movie.video || movie.href;
+    const playHref = episode?.href || resumeHref || movie.href;
     let hrefProgress = progress;
-    if (playHref === movie.href) {
+    if (playHref === watchedHref) {
       hrefProgress = progress;
     } else {
       try {

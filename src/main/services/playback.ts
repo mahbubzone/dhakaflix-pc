@@ -323,6 +323,15 @@ export async function startVlcTrackedPlayback(
   }
 
   const id = ++nextSessionId;
+  const trackedHref = typeof options.href === 'string' && options.href
+    ? options.href : undefined;
+  // A Resume click on a series card carries the episode URL but not always an
+  // episode id. Resolve it here so the tracked progress row keeps its link.
+  const episodeId = isValidMovieId(options.episodeId)
+    ? options.episodeId
+    : trackedHref
+      ? getDatabaseService().getEpisodeIdByHref(trackedHref) ?? undefined
+      : undefined;
   const session: TrackedSession = {
     id,
     child,
@@ -335,9 +344,9 @@ export async function startVlcTrackedPlayback(
     finished: false,
     polling: true,
     last: { state: null, position: null, duration: null },
-    href: typeof options.href === 'string' && options.href ? options.href : undefined,
+    href: trackedHref,
     movieId: isValidMovieId(options.movieId) ? options.movieId : undefined,
-    episodeId: isValidMovieId(options.episodeId) ? options.episodeId : undefined,
+    episodeId,
   };
   session.timer = setInterval(() => { void pollSession(id); }, POLL_INTERVAL_MS);
   sessions.set(id, session);

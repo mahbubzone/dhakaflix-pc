@@ -309,12 +309,14 @@ export default function Home({
   /** Deleting saved progress removes the tile everywhere it is derived from. */
   const removeWatching = useCallback(async (movie: Movie) => {
     try {
-      const result = await window.api.db.clearProgress(movie.href);
+      // A series can hold several unfinished episodes. Clear them all so the
+      // tile does not reappear with an older episode on the next refresh.
+      const result = await window.api.db.clearContinueWatching(movie.id);
       if (!result.ok) {
         console.error('Failed to remove from Continue Watching:', result.error);
         return;
       }
-      const next = watchingRef.current.filter((item) => item.href !== movie.href);
+      const next = watchingRef.current.filter((item) => item.id !== movie.id);
       watchingRef.current = next;
       setWatching(next);
     } catch (error) {

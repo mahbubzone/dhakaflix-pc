@@ -26,6 +26,10 @@ export interface Movie {
 export interface MovieWithProgress extends Movie {
   position: number;
   duration: number;
+  /** Exact progress row href: an episode URL for series, otherwise the movie URL. */
+  progress_href?: string;
+  season?: number | null;
+  episode?: number | null;
 }
 
 export interface Episode {

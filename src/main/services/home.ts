@@ -5,7 +5,7 @@
  * several round trips. SQL and ordering mirror the existing Home queries.
  */
 
-import { getDatabase, getDatabaseService } from './database';
+import { getDatabase, getDatabaseService, queryContinueWatching } from './database';
 import type { Movie, MovieWithProgress } from '../../shared/types';
 
 export interface HomeCategoryRow {
@@ -60,16 +60,7 @@ export function getHomeData(): HomeData {
   const db = getDatabase();
   const service = getDatabaseService();
 
-  const watching = db.prepare(`
-    SELECT m.*, p.position, p.duration
-    FROM progress p
-    JOIN movies m ON m.id = p.movie_id
-    WHERE p.episode_id IS NULL
-      AND p.watched = 0 AND p.duration > 0 AND p.position > 0
-      AND p.position < p.duration * 0.95
-    ORDER BY p.updated_at DESC
-    LIMIT ?
-  `).all(WATCHING_LIMIT) as MovieWithProgress[];
+  const watching = queryContinueWatching(db, WATCHING_LIMIT);
 
   const recent = db.prepare(`
     SELECT * FROM movies ORDER BY added DESC LIMIT ?
