@@ -4,8 +4,9 @@
 
 .hero {
   position: relative;
-  height: min(660px, 74vh);
-  min-height: 500px;
+  /* Hero plus the Continue Watching rail and its captions share one screen. */
+  height: max(420px, calc(100vh - 312px));
+  min-height: 0;
   overflow: hidden;
   background: var(--bg-2);
 }
@@ -29,8 +30,8 @@
   position: absolute;
   inset: 0;
   background:
-    linear-gradient(90deg, rgba(16, 18, 22, 0.98) 0%, rgba(16, 18, 22, 0.90) 32%, rgba(16, 18, 22, 0.2) 72%, rgba(16, 18, 22, 0.35) 100%),
-    linear-gradient(0deg, var(--bg) 0%, rgba(16, 18, 22, 0) 42%);
+    linear-gradient(90deg, rgba(22, 27, 34, 0.96) 0%, rgba(22, 27, 34, 0.86) 34%, rgba(22, 27, 34, 0.18) 74%, rgba(22, 27, 34, 0.34) 100%),
+    linear-gradient(0deg, var(--bg) 0%, rgba(22, 27, 34, 0) 46%);
   pointer-events: none;
 }
 
@@ -43,7 +44,7 @@
   position: absolute;
   z-index: 2;
   left: 56px;
-  bottom: 82px;
+  bottom: 96px;
   width: min(620px, 48vw);
   min-width: 0;
 }
@@ -150,12 +151,15 @@
 }
 
 .hero__btn--glass {
-  background: var(--color-surface-2);
+  background: var(--color-glass-control);
+  -webkit-backdrop-filter: blur(var(--blur-control));
+  backdrop-filter: blur(var(--blur-control));
+  border: 1px solid var(--color-divider-strong);
   color: var(--color-text-primary);
 }
 
 .hero__btn--glass:hover {
-  background: var(--color-surface-3);
+  background: var(--color-glass-control-hover);
 }
 
 .hero__nav {
@@ -219,8 +223,10 @@
   width: 36px;
   height: 36px;
   border-radius: 50%;
-  border: 1px solid var(--line);
-  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid var(--color-divider-strong);
+  background: var(--color-glass-control);
+  -webkit-backdrop-filter: blur(var(--blur-control));
+  backdrop-filter: blur(var(--blur-control));
   color: var(--text);
   font-size: 18px;
   line-height: 1;
@@ -228,7 +234,7 @@
 }
 
 .hero__arrow:hover {
-  background: rgba(0, 0, 0, 0.65);
+  background: var(--color-glass-control-hover);
 }
 
 .hero__copy button:focus-visible,

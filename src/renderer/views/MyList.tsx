@@ -1,8 +1,8 @@
 /**
  * Watchlist View
  *
- * Dedicated watchlist page. Mirrors Category: header, shared filters and the
- * poster grid. Content comes only from the persisted watchlist.
+ * Dedicated watchlist page. Mirrors Category: shared filters and the poster
+ * grid. Content comes only from the persisted watchlist.
  */
 
 import React, { useMemo, useState } from 'react';
@@ -64,9 +64,6 @@ export default function MyList({ onMovieSelect }: MyListProps) {
         </div>
       ) : (
         <>
-          <header className="page-heading">
-            <h1>My List</h1>
-          </header>
           <FilterBar
             filters={filters}
             onChange={setFilters}

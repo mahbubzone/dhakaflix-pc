@@ -7,8 +7,8 @@
   -webkit-app-region: drag;
   position: relative;
   z-index: 30;
-  flex: 0 0 72px;
-  height: 72px;
+  flex: 0 0 64px;
+  height: 64px;
   display: flex;
   align-items: center;
   gap: 34px;

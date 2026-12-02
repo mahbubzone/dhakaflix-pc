@@ -17,6 +17,10 @@ files:
 asarUnpack:
   - "**/node_modules/better-sqlite3/**"
 
+# node_modules/better-sqlite3 already carries a binary that loads under Electron.
+# electron-builder's rebuild step fails in this environment, so skip it.
+npmRebuild: false
+
 win:
   target:
     - target: nsis

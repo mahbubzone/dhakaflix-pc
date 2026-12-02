@@ -84,14 +84,17 @@
   height: 40px;
   padding: 0 26px;
   border-radius: 8px;
-  border: 1px solid var(--line);
-  background: var(--panel);
+  border: 1px solid var(--color-divider-strong);
+  background: var(--color-glass-control);
+  -webkit-backdrop-filter: blur(var(--blur-control));
+  backdrop-filter: blur(var(--blur-control));
   color: var(--text);
   font-weight: 600;
   cursor: pointer;
 }
 
 .poster-grid__more-btn:hover {
+  background: var(--color-glass-control-hover);
   border-color: var(--color-divider-strong);
 }
 

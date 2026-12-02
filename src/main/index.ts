@@ -125,6 +125,9 @@ async function createWindow(): Promise<void> {
       nodeIntegration: false,
       contextIsolation: true,
       sandbox: true,
+      // Inline trailers autoplay muted behind the More Info cover. Electron's
+      // default policy can still pause cross-origin frames, so opt out.
+      autoplayPolicy: 'no-user-gesture-required',
       preload: path.join(__dirname, '../preload/index.js'),
     },
   });

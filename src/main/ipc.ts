@@ -69,6 +69,11 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
     year?: number;
     /** Minimum cached IMDb rating; titles without cached metadata are excluded. */
     ratingMin?: number;
+    /** Cached genre name; matched exactly against the metadata cache. */
+    genre?: string;
+    /** 1080p also accepts 2160p/4K, matching the renderer filter. */
+    quality?: '1080p' | '720p';
+    audio?: 'dual';
     limit: number;
     offset: number;
     sortBy?: string;
@@ -81,6 +86,13 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
     const offset = safeOffset(input.offset);
     const year = finiteNumberInRange(input.year, 0, 9999);
     const ratingMin = finiteNumberInRange(input.ratingMin, 0, 10);
+    const genre = typeof input.genre === 'string'
+      && input.genre.trim().length > 0
+      && input.genre.length <= 80
+      ? input.genre.trim()
+      : null;
+    const quality = input.quality === '1080p' || input.quality === '720p' ? input.quality : null;
+    const audio = input.audio === 'dual' ? 'dual' : null;
     const excludeCategories = Array.isArray(input.excludeCategories)
       ? input.excludeCategories.filter((name): name is string => typeof name === 'string').slice(0, 20)
       : [];
@@ -105,23 +117,44 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
       params.push(kind);
     }
 
-    if (year !== undefined) {
+    if (year !== null) {
       sql += ' AND year = ?';
       params.push(year);
     }
 
-    if (ratingMin !== undefined) {
+    if (ratingMin !== null) {
       sql += ' AND id IN (SELECT movie_id FROM metadata WHERE rating IS NOT NULL AND rating >= ?)';
       params.push(ratingMin);
+    }
+
+    if (genre !== null) {
+      // Genres are stored as a JSON array; json_each matches one element exactly.
+      sql += ' AND id IN (SELECT md.movie_id FROM metadata md, json_each(md.genres) je WHERE je.value = ?)';
+      params.push(genre);
+    }
+
+    if (quality === '1080p') {
+      sql += " AND (quality LIKE '%1080%' OR quality LIKE '%2160%' OR quality LIKE '%4K%')";
+    } else if (quality === '720p') {
+      sql += " AND quality LIKE '%720p%'";
+    }
+
+    if (audio === 'dual') {
+      sql += ' AND dual_audio = 1';
     }
     
     // Count total
     const countSql = sql.replace('SELECT *', 'SELECT COUNT(*) as count');
     const { count: total } = db.prepare(countSql).get(...params) as { count: number };
     
-    // Add ordering and pagination
-    const validSortColumns = ['added', 'title', 'year'];
-    const column = validSortColumns.includes(sortBy) ? sortBy : 'added';
+    // Add ordering and pagination. Rating sorts over the metadata cache.
+    const sortColumns: Record<string, string> = {
+      added: 'added',
+      title: 'title',
+      year: 'year',
+      rating: '(SELECT rating FROM metadata WHERE movie_id = movies.id)',
+    };
+    const column = sortColumns[sortBy] ?? 'added';
     const order = sortOrder === 'asc' ? 'ASC' : 'DESC';
     
     sql += ` ORDER BY ${column} ${order} LIMIT ? OFFSET ?`;
@@ -167,6 +200,22 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
     `).all(...params) as { year: number }[];
 
     return rows.map((row) => row.year);
+  });
+
+  handle('db:getGenres', async (_, options: {
+    category?: string;
+    excludeCategories?: string[];
+    kind?: 0 | 1;
+  } = {}) => {
+    const input = options ?? {};
+    const excludeCategories = Array.isArray(input.excludeCategories)
+      ? input.excludeCategories.filter((name): name is string => typeof name === 'string').slice(0, 20)
+      : undefined;
+    return getDatabaseService().getGenres({
+      category: input.category,
+      excludeCategories,
+      kind: input.kind,
+    });
   });
 
   handle('db:getMovie', async (_, id: unknown) => {

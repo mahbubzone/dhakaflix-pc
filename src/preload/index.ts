@@ -200,6 +200,9 @@ const api = {
       kind?: 0 | 1;
       year?: number;
       ratingMin?: number;
+      genre?: string;
+      quality?: '1080p' | '720p';
+      audio?: 'dual';
       limit: number;
       offset: number;
       sortBy?: string;
@@ -213,6 +216,13 @@ const api = {
       kind?: 0 | 1;
     }): Promise<number[]> =>
       ipcRenderer.invoke('db:getYears', options),
+
+    getGenres: (options?: {
+      category?: string;
+      excludeCategories?: string[];
+      kind?: 0 | 1;
+    }): Promise<string[]> =>
+      ipcRenderer.invoke('db:getGenres', options),
 
     getMovie: (id: number): Promise<Movie | null> =>
       ipcRenderer.invoke('db:getMovie', id),

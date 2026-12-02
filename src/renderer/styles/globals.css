@@ -30,21 +30,28 @@
  * Pure black is reserved for video playback. The app chrome never uses it.
  */
 :root {
+  /* Native controls (select popups, scrollbars) follow the dark theme. */
+  color-scheme: dark;
+
   /* Canonical tokens. Colour tokens contain colours only — never width/style. */
 
   /* Surfaces */
-  --color-bg: #101318;
-  --color-elevated: #141920;
-  --color-surface-1: #191F27;
-  --color-surface-2: #202833;
-  --color-surface-3: #29323E;
-  --color-glass: rgba(22, 28, 36, 0.76);
-  --color-glass-strong: rgba(22, 28, 36, 0.88);
+  --color-bg: #161B22;
+  --color-elevated: #1B212A;
+  --color-surface-1: #222A35;
+  --color-surface-2: #2B3542;
+  --color-surface-3: #364253;
+  --color-glass: rgba(28, 35, 45, 0.76);
+  --color-glass-strong: rgba(28, 35, 45, 0.88);
   /* Genuine frosted glass: cool translucent tint plus a real blur. */
-  --color-glass-tint: rgba(25, 31, 40, 0.62);
+  --color-glass-tint: rgba(31, 38, 49, 0.5);
   --color-highlight: rgba(255, 255, 255, 0.10);
   --shadow-glass-soft: 0 8px 30px rgba(0, 0, 0, 0.28);
   --blur-glass: 16px;
+  /* Subtle glass for controls and menus. Low alpha keeps text readable. */
+  --color-glass-control: rgba(255, 255, 255, 0.06);
+  --color-glass-control-hover: rgba(255, 255, 255, 0.11);
+  --blur-control: 10px;
 
   /* Text */
   --color-text-primary: #F3F5F8;
@@ -113,6 +120,7 @@
   --shadow-glass: 0 8px 24px rgba(0, 0, 0, 0.28);
 
   /* Blur: nav glass 16px, overlay glass 8–12px; never stack two blurred layers. */
+  --navBlur: 16px;
   --blur-subtle: 8px;
   --blur-medium: 12px;
   --blur-strong: 16px;
@@ -273,6 +281,12 @@ select {
   font: inherit;
 }
 
+/* Native option lists ignore most styling; these two keep them on-theme. */
+select option {
+  background-color: var(--color-surface-2);
+  color: var(--color-text-primary);
+}
+
 button {
   cursor: pointer;
 }
@@ -302,11 +316,13 @@ img {
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 0;
+  /* Clear the fixed 64px top navigation bar. */
+  padding: 64px 0 0;
 }
 
 .content--home {
-  padding: 0;
+  /* The home hero is intentionally full-bleed beneath the glass nav. */
+  padding-top: 0;
 }
 
 .content > .category,
@@ -440,19 +456,21 @@ button:focus:not(:focus-visible) {
 }
 
 .btn--secondary {
-  background-color: var(--color-surface-2);
-  border-color: var(--color-divider);
+  background-color: var(--color-glass-control);
+  -webkit-backdrop-filter: blur(var(--blur-control));
+  backdrop-filter: blur(var(--blur-control));
+  border-color: var(--color-divider-strong);
   color: var(--color-text-primary);
 }
 
 .btn--secondary:hover:not(:disabled) {
-  background-color: var(--color-surface-3);
+  background-color: var(--color-glass-control-hover);
 }
 
 /* Compatibility: hero buttons own their hover/active surface; do not add a
  * second scale transform on top of their existing interaction state. */
 .btn--secondary:active:not(:disabled):not(.hero__btn) {
-  background-color: var(--color-surface-3);
+  background-color: var(--color-glass-control-hover);
   transform: scale(0.98);
 }
 
@@ -463,7 +481,9 @@ button:focus:not(:focus-visible) {
 }
 
 .btn--ghost:hover:not(:disabled) {
-  background-color: var(--color-surface-3);
+  background-color: var(--color-glass-control);
+  -webkit-backdrop-filter: blur(var(--blur-control));
+  backdrop-filter: blur(var(--blur-control));
 }
 
 .btn--icon {
@@ -700,10 +720,11 @@ button:focus:not(:focus-visible) {
 }
 
 /* ---------- Glass fallback and kill switch ---------- */
+
+/* Fallback for systems without backdrop-filter support */
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .glass,
   .dialog-backdrop,
-  .topnav,
   .detail-overlay,
   .search-modal__backdrop,
   .trailer-overlay,
@@ -715,9 +736,9 @@ button:focus:not(:focus-visible) {
   }
 }
 
+/* User opt-out for glass effects */
 html[data-glass="off"] .glass,
 html[data-glass="off"] .dialog-backdrop,
-html[data-glass="off"] .topnav,
 html[data-glass="off"] .detail-overlay,
 html[data-glass="off"] .search-modal__backdrop,
 html[data-glass="off"] .trailer-overlay,
@@ -729,10 +750,10 @@ html[data-glass="off"] .toast {
 }
 
 /* Only one blurred layer is visible at once: the nav drops its blur while a
- * modal overlay is open. App.tsx sets data-overlay-open from real UI state. */
-body[data-overlay-open] .topnav {
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
+ * modal overlay is open. App.tsx sets .topnav[nav-blur="off"] for this. */
+.topnav[nav-blur="off"] {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
 }
 
 /* A nested dialog sits on top of another blurred surface. Drop the lower
@@ -743,6 +764,9 @@ body:has(.trailer-overlay) .detail-overlay {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
+
+/* ---------- Shared icon ---------- */
+.icon { width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: var(--icon-stroke); stroke-linecap: round; stroke-linejoin: round; flex: 0 0 auto; }
 
 /* ---------- Shared icon ---------- */
 .icon { width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: var(--icon-stroke); stroke-linecap: round; stroke-linejoin: round; flex: 0 0 auto; }

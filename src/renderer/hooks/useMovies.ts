@@ -15,7 +15,13 @@ interface UseMoviesOptions {
   year?: number;
   /** Minimum cached IMDb rating; filtered in SQL over the metadata cache. */
   ratingMin?: number;
-  sortBy?: 'added' | 'title' | 'year';
+  /** Cached genre name; filtered in SQL so totals and paging stay correct. */
+  genre?: string;
+  /** 1080p also accepts 2160p/4K, matching the renderer filter. */
+  quality?: '1080p' | '720p';
+  /** Dual-audio titles only. */
+  audio?: 'dual';
+  sortBy?: 'added' | 'title' | 'year' | 'rating';
   sortOrder?: 'asc' | 'desc';
 }
 
@@ -45,7 +51,7 @@ function resolveScope(rawCategory: string | undefined, kind: 0 | 1 | undefined) 
 }
 
 export function useMovies(options: UseMoviesOptions = {}): UseMoviesResult {
-  const { category: rawCategory, kind, limit = 24, year, ratingMin, sortBy = 'added', sortOrder = 'desc' } = options;
+  const { category: rawCategory, kind, limit = 24, year, ratingMin, genre, quality, audio, sortBy = 'added', sortOrder = 'desc' } = options;
   const { category, kind: effectiveKind, excludeCategories } = resolveScope(rawCategory, kind);
 
   const [movies, setMovies] = useState<Movie[]>([]);
@@ -65,6 +71,9 @@ export function useMovies(options: UseMoviesOptions = {}): UseMoviesResult {
         kind: effectiveKind,
         year,
         ratingMin,
+        genre,
+        quality,
+        audio,
         limit,
         offset: newOffset,
         sortBy,
@@ -83,7 +92,7 @@ export function useMovies(options: UseMoviesOptions = {}): UseMoviesResult {
     } finally {
       setLoading(false);
     }
-  }, [category, excludeCategories, effectiveKind, year, ratingMin, limit, sortBy, sortOrder]);
+  }, [category, excludeCategories, effectiveKind, year, ratingMin, genre, quality, audio, limit, sortBy, sortOrder]);
 
   // Initial fetch
   useEffect(() => {
@@ -136,6 +145,33 @@ export function useCatalogYears(rawCategory?: string, kind?: 0 | 1): number[] {
   }, [category, excludeCategories, effectiveKind]);
 
   return years;
+}
+
+/**
+ * Every cached genre in a catalogue scope, alphabetical.
+ *
+ * Derived from SQL, not from the loaded page, so choosing a genre does not
+ * collapse the dropdown to that one option.
+ */
+export function useCatalogGenres(rawCategory?: string, kind?: 0 | 1): string[] {
+  const [genres, setGenres] = useState<string[]>([]);
+  const { category, kind: effectiveKind, excludeCategories } = resolveScope(rawCategory, kind);
+
+  useEffect(() => {
+    let cancelled = false;
+    window.api.db.getGenres({ category, excludeCategories, kind: effectiveKind })
+      .then((list) => {
+        if (!cancelled) setGenres(list);
+      })
+      .catch(() => {
+        if (!cancelled) setGenres([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [category, excludeCategories, effectiveKind]);
+
+  return genres;
 }
 
 /**

@@ -20,7 +20,7 @@ export interface HomeData {
   watchlistCount: number;
 }
 
-/** Real library categories that get Home rails, in display order. */
+/** Real library categories, in the order category browsing prefers. */
 export const FEATURED_CATEGORIES: readonly string[] = [
   'English Movies',
   'English Movies (1080p)',
@@ -31,9 +31,7 @@ export const FEATURED_CATEGORIES: readonly string[] = [
 ];
 
 const WATCHING_LIMIT = 20;
-const RECENT_LIMIT = 15;
-const CATEGORY_LIMIT = 12;
-const CATEGORY_ROWS = 5;
+const RECENT_LIMIT = 30;
 
 /** Featured categories first, then remaining categories in input order. */
 export function getFeaturedCategoryOrder(names: string[]): string[] {
@@ -66,25 +64,11 @@ export function getHomeData(): HomeData {
     SELECT * FROM movies ORDER BY added DESC LIMIT ?
   `).all(RECENT_LIMIT) as Movie[];
 
-  const categoryNames = service.getCategories().map((row) => row.category);
-  const categoryRows = getFeaturedCategoryOrder(categoryNames)
-    .slice(0, CATEGORY_ROWS)
-    .map((category) => ({
-      category,
-      movies: service.getMovies({
-        category,
-        limit: CATEGORY_LIMIT,
-        offset: 0,
-        sortBy: 'added',
-        sortOrder: 'desc',
-      }).movies,
-    }))
-    .filter((row) => row.movies.length > 0);
-
   return {
     watching,
     recent,
-    categoryRows,
+    // Home renders curated discovery rails only; category shelves are gone.
+    categoryRows: [],
     watchlistCount: service.getWatchlistCount(),
   };
 }

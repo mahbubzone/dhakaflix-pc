@@ -9,7 +9,9 @@ import React from 'react';
 import Icon, { type IconName } from '../common/Icon';
 import { getCategoryLabel } from '../../utils/homeTabs';
 import type { CategoryCount } from '../../types';
-import './TopNav.css';
+// TopNav CSS lives inline in src/renderer/index.html so the build cannot
+// extract the standalone .topnav rules. See the <style> block there.
+// import './TopNav.css';
 
 export type TopNavId = 'home' | 'movies' | 'series' | 'mylist' | 'documentary' | 'awards';
 

@@ -21,6 +21,8 @@ interface PosterRowProps {
   showProgress?: boolean;
   metaById?: ReadonlyMap<number, Metadata>;
   cardSize?: 'small' | 'medium' | 'large';
+  /** Soft edge mask on the rail; disable when tiles already read as a set. */
+  fadeEdges?: boolean;
   /** Optional custom tile, e.g. a landscape ContinueCard. */
   renderCard?: (movie: Movie, index: number) => React.ReactNode;
 }
@@ -36,6 +38,7 @@ function PosterRow({
   showProgress = false,
   metaById,
   cardSize = 'medium',
+  fadeEdges = true,
   renderCard,
 }: PosterRowProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -113,7 +116,7 @@ function PosterRow({
 
         <div
           ref={scrollRef}
-          className="poster-row__scroll"
+          className={`poster-row__scroll${fadeEdges ? '' : ' poster-row__scroll--no-fade'}`}
           onScroll={checkArrows}
         >
           {movies.map((movie, index) => {

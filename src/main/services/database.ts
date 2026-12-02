@@ -306,7 +306,12 @@ export interface GetMoviesOptions {
   year?: number;
   /** Minimum cached IMDb rating; titles without cached metadata are excluded. */
   ratingMin?: number;
-  sortBy?: 'added' | 'title' | 'year' | 'size';
+  /** Cached genre name; only titles with cached metadata can match. */
+  genre?: string;
+  /** 1080p also accepts 2160p/4K, matching the renderer filter. */
+  quality?: '1080p' | '720p';
+  audio?: 'dual';
+  sortBy?: 'added' | 'title' | 'year' | 'size' | 'rating';
   sortOrder?: 'asc' | 'desc';
 }
 
@@ -716,6 +721,9 @@ export class DatabaseService {
       sourceId,
       year,
       ratingMin,
+      genre,
+      quality,
+      audio,
       sortBy = 'added',
       sortOrder = 'desc',
     } = options;
@@ -749,14 +757,35 @@ export class DatabaseService {
       conditions.push('id IN (SELECT movie_id FROM metadata WHERE rating IS NOT NULL AND rating >= ?)');
       params.push(ratingMin);
     }
+    if (genre !== undefined) {
+      // Genres are stored as a JSON array; json_each matches one element exactly.
+      conditions.push(
+        'id IN (SELECT md.movie_id FROM metadata md, json_each(md.genres) je WHERE je.value = ?)'
+      );
+      params.push(genre);
+    }
+    if (quality === '1080p') {
+      conditions.push("(quality LIKE '%1080%' OR quality LIKE '%2160%' OR quality LIKE '%4K%')");
+    } else if (quality === '720p') {
+      conditions.push("quality LIKE '%720p%'");
+    }
+    if (audio === 'dual') {
+      conditions.push('dual_audio = 1');
+    }
 
     const whereClause = conditions.length > 0 
       ? `WHERE ${conditions.join(' AND ')}` 
       : '';
 
-    // Validate sortBy and sortOrder
-    const validSortColumns = ['added', 'title', 'year', 'size'];
-    const sortColumn = validSortColumns.includes(sortBy) ? sortBy : 'added';
+    // Validate sortBy and sortOrder. Rating sorts over the metadata cache.
+    const sortColumns: Record<string, string> = {
+      added: 'added',
+      title: 'title',
+      year: 'year',
+      size: 'size',
+      rating: '(SELECT rating FROM metadata WHERE movie_id = movies.id)',
+    };
+    const sortColumn = sortColumns[sortBy] ?? 'added';
     const order = sortOrder === 'asc' ? 'ASC' : 'DESC';
 
     const countSql = `SELECT COUNT(*) as total FROM movies ${whereClause}`;
@@ -805,6 +834,53 @@ export class DatabaseService {
     `).all(...params) as { year: number }[];
 
     return rows.map((row) => row.year);
+  }
+
+  /** Distinct cached genres for the same scope as getMovies; alphabetical. */
+  getGenres(options: Pick<GetMoviesOptions, 'category' | 'excludeCategories' | 'kind' | 'sourceId'> = {}): string[] {
+    const { category, excludeCategories, kind, sourceId } = options;
+    const conditions: string[] = ["meta.genres IS NOT NULL", "meta.genres <> ''"];
+    const params: (string | number)[] = [];
+
+    if (category !== undefined) {
+      conditions.push('m.category = ?');
+      params.push(category);
+    }
+    if (excludeCategories?.length) {
+      for (const excluded of excludeCategories) {
+        conditions.push('(m.category IS NULL OR m.category != ?)');
+        params.push(excluded);
+      }
+    }
+    if (kind !== undefined) {
+      conditions.push('m.kind = ?');
+      params.push(kind);
+    }
+    if (sourceId !== undefined) {
+      conditions.push('m.source_id = ?');
+      params.push(sourceId);
+    }
+
+    const rows = this.db.prepare(`
+      SELECT meta.genres AS genres
+      FROM metadata meta
+      JOIN movies m ON m.id = meta.movie_id
+      WHERE ${conditions.join(' AND ')}
+    `).all(...params) as { genres: string }[];
+
+    const values = new Set<string>();
+    for (const row of rows) {
+      try {
+        const parsed: unknown = JSON.parse(row.genres);
+        if (!Array.isArray(parsed)) continue;
+        for (const genre of parsed) {
+          if (typeof genre === 'string' && genre) values.add(genre);
+        }
+      } catch {
+        // A malformed cache row never invents a genre.
+      }
+    }
+    return [...values].sort((a, b) => a.localeCompare(b));
   }
 
   getMovie(id: number): MovieWithMetadata | null {

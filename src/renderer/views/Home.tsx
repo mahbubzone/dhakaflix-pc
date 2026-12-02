@@ -44,8 +44,9 @@ interface EditorialDefinition {
 }
 
 const TOP_RATED_CATEGORY = 'IMDb Top-250 Movies';
-const TRENDING_LIMIT = 20;
-const RAIL_LIMIT = 18;
+const TRENDING_LIMIT = 30;
+/** Every rail targets this many titles; dedupe can only shrink it. */
+const RAIL_LIMIT = 20;
 /** Below this count a rail is not meaningful and stays hidden. */
 const MIN_RAIL_ITEMS = 6;
 /** Need at least this many watched titles with real genres to personalise. */
@@ -63,6 +64,23 @@ const EDITORIAL_RAILS: readonly EditorialDefinition[] = [
     subtitle: 'Highly rated titles outside the popular lists',
     eligible: (_movie, meta) => (meta.rating ?? 0) >= 7.5,
   },
+  {
+    name: 'Critically Acclaimed',
+    subtitle: 'Rated 8.0 or higher',
+    eligible: (_movie, meta) => (meta.rating ?? 0) >= 8,
+  },
+  {
+    name: 'Quick Watch',
+    subtitle: 'Feature-length stories under two hours',
+    eligible: (_movie, meta) => typeof meta.runtime === 'number'
+      && meta.runtime > 0
+      && meta.runtime <= 120,
+  },
+  {
+    name: 'Binge-Worthy Series',
+    subtitle: 'Episodic titles worth a marathon',
+    eligible: (movie) => movie.kind === 1,
+  },
 ];
 
 /** A stale preload or a failed IPC call must never blank a healthy library. */
@@ -78,7 +96,7 @@ function safeWatchHistory(limit: number): Promise<Movie[]> {
 
 const SKELETON_ROWS: readonly [string, string][] = [
   ['Continue Watching', 'Pick up where you left off'],
-  ['Trending', 'Popular now, matched in your library'],
+  ['Trending Movies', 'Popular films matched in your library'],
   ['Recently Added', 'Fresh on your library'],
 ];
 
@@ -280,16 +298,22 @@ export default function Home({
     })).filter((rail) => rail.movies.length >= MIN_RAIL_ITEMS);
   }, [pool, metaById, trending, topRatedPool]);
 
-  /** One Trending rail from real Cinemeta ranks; no invented ordering or badges. */
-  const trendingRail = useMemo(() => {
-    const ranked = [...trending.movie, ...trending.series]
-      .sort((a, b) => a.rank - b.rank);
+  /** Two Trending rails from real Cinemeta ranks; no invented ordering. */
+  const trendingMovieRail = useMemo(() => {
     const unique = new Map<number, Movie>();
-    for (const item of ranked) {
+    for (const item of [...trending.movie].sort((a, b) => a.rank - b.rank)) {
       if (!unique.has(item.movie.id)) unique.set(item.movie.id, item.movie);
     }
     return [...unique.values()].slice(0, RAIL_LIMIT);
-  }, [trending]);
+  }, [trending.movie]);
+
+  const trendingSeriesRail = useMemo(() => {
+    const unique = new Map<number, Movie>();
+    for (const item of [...trending.series].sort((a, b) => a.rank - b.rank)) {
+      if (!unique.has(item.movie.id)) unique.set(item.movie.id, item.movie);
+    }
+    return [...unique.values()].slice(0, RAIL_LIMIT);
+  }, [trending.series]);
 
   /** Hero picks come from trending matches; recent only if trending is down. */
   const heroMovies = useMemo(() => {
@@ -344,12 +368,14 @@ export default function Home({
     />
   );
 
-  // Priority order: Hero -> Continue -> Trending -> Recent -> Picked ->
-  // Editorial collections -> Top Rated. First occurrence wins everywhere.
+  // Priority order: Hero -> Continue -> Trending Movies -> Trending Series ->
+  // Recent -> Picked -> Editorial -> Top Rated. First occurrence wins, so a
+  // title appears once across the discovery rails.
   const seenIds = new Set<number>();
   for (const movie of heroMovies) seenIds.add(movie.id);
   const continueMovies = takeUnique(watching, seenIds);
-  const trendingMovies = takeUnique(trendingRail, seenIds);
+  const trendingMovieMovies = takeUnique(trendingMovieRail, seenIds);
+  const trendingSeriesMovies = takeUnique(trendingSeriesRail, seenIds);
   const recentMovies = takeUnique(recent.slice(0, RAIL_LIMIT), seenIds);
   const pickedMovies = takeUnique(pickedForYou, seenIds).slice(0, RAIL_LIMIT);
   const editorialRows = editorialRails
@@ -410,14 +436,26 @@ export default function Home({
                 onMovieClick={onMovieSelect}
                 metaById={metaById}
                 cardSize="large"
+                fadeEdges={false}
               />
             )}
   
-            {trendingMovies.length > 0 && (
+            {trendingMovieMovies.length > 0 && (
               <PosterRow
-                title="Trending"
-                subtitle="Popular now, matched in your library"
-                movies={trendingMovies}
+                title="Trending Movies"
+                subtitle="Popular films matched in your library"
+                movies={trendingMovieMovies}
+                onMovieClick={onMovieSelect}
+                metaById={metaById}
+                cardSize="large"
+              />
+            )}
+
+            {trendingSeriesMovies.length > 0 && (
+              <PosterRow
+                title="Trending Series"
+                subtitle="Popular shows matched in your library"
+                movies={trendingSeriesMovies}
                 onMovieClick={onMovieSelect}
                 metaById={metaById}
                 cardSize="large"

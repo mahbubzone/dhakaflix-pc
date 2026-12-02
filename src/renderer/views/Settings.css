@@ -211,23 +211,27 @@
 .settings-btn--primary:hover:not(:disabled) { background: var(--color-action-hover); }
 
 .settings-btn--secondary {
-  background: var(--state-hover);
-  border-color: var(--line);
+  background: var(--color-glass-control);
+  -webkit-backdrop-filter: blur(var(--blur-control));
+  backdrop-filter: blur(var(--blur-control));
+  border-color: var(--color-divider-strong);
   color: var(--text);
 }
 
 .settings-btn--secondary:hover:not(:disabled) {
-  background: var(--state-pressed);
-  border-color: var(--line-strong);
+  background: var(--color-glass-control-hover);
+  border-color: var(--color-divider-strong);
 }
 
 .settings-btn--ghost {
   background: transparent;
-  color: var(--muted);
+  color: var(--color-text-secondary);
 }
 
 .settings-btn--ghost:hover:not(:disabled) {
-  background: var(--state-hover);
+  background: var(--color-glass-control);
+  -webkit-backdrop-filter: blur(var(--blur-control));
+  backdrop-filter: blur(var(--blur-control));
   color: var(--text);
 }
 

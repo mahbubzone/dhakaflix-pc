@@ -52,9 +52,18 @@ export default function DetailModal({ movie, onClose }: DetailModalProps) {
   const [resolvedVideo, setResolvedVideo] = useState<string | null>(movie.video);
   const [resolvedPoster, setResolvedPoster] = useState<string | null>(movie.poster);
   const [backdropFailed, setBackdropFailed] = useState(false);
+  const [coverFailed, setCoverFailed] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [trailerOpen, setTrailerOpen] = useState(false);
+  const [inlineTrailer, setInlineTrailer] = useState(false);
+  const [trailerFailed, setTrailerFailed] = useState(false);
+  const [trailerReady, setTrailerReady] = useState(false);
+  const [trailerVisible, setTrailerVisible] = useState(false);
+  const [trailerState, setTrailerState] = useState<number | null>(null);
+  const [trailerMuted, setTrailerMuted] = useState(true);
+  const [windowActive, setWindowActive] = useState(true);
   const toastTimer = useRef<number | undefined>(undefined);
+  const trailerFrameRef = useRef<HTMLIFrameElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   useFocusTrap(dialogRef);
 
@@ -76,6 +85,103 @@ export default function DetailModal({ movie, onClose }: DetailModalProps) {
   const backdropSrc = backdropFailed && resolvedPoster && resolvedPoster !== backdrop
     ? resolvedPoster
     : backdrop;
+
+  // Cinemeta backdrop fills the 20:9 media strip; a failed backdrop falls back
+  // to the poster, which is already resolved in backdropSrc.
+  const coverSrc = coverFailed ? null : backdropSrc;
+  useEffect(() => setCoverFailed(false), [backdropSrc]);
+
+  // Inline trailer: mount and start playback immediately, but keep the frame
+  // invisible for 3s. YouTube's start-up title and control overlays fade out in
+  // that window, so only clean video is ever shown.
+  useEffect(() => {
+    setInlineTrailer(Boolean(trailerId));
+    setTrailerFailed(false);
+    setTrailerReady(false);
+    setTrailerVisible(false);
+    setTrailerState(null);
+    setTrailerMuted(true);
+    if (!trailerId) return undefined;
+    const timer = window.setTimeout(() => setTrailerVisible(true), 3000);
+    return () => window.clearTimeout(timer);
+  }, [trailerId, movie.id]);
+
+  // Fallback: if the frame never loads (offline, blocked, dead embed), keep the
+  // Cinemeta backdrop instead of a black or endlessly loading box.
+  useEffect(() => {
+    if (!inlineTrailer || trailerReady || trailerFailed) return undefined;
+    const timer = window.setTimeout(() => setTrailerFailed(true), 8000);
+    return () => window.clearTimeout(timer);
+  }, [inlineTrailer, trailerReady, trailerFailed]);
+
+  const postTrailer = useCallback((payload: unknown) => {
+    trailerFrameRef.current?.contentWindow?.postMessage(JSON.stringify(payload), '*');
+  }, []);
+
+  const sendTrailerCommand = useCallback((func: string, args: unknown[] = []) => {
+    postTrailer({ event: 'command', func, args });
+  }, [postTrailer]);
+
+  const toggleTrailerAudio = useCallback(() => {
+    sendTrailerCommand(trailerMuted ? 'unMute' : 'mute');
+    setTrailerMuted((prev) => !prev);
+  }, [trailerMuted, sendTrailerCommand]);
+
+  // Reveal the frame only when the player reports playing. A paused or
+  // buffering player draws a large centre glyph, so the cover stays instead.
+  // null means no bridge message yet; keep the old behaviour then.
+  const trailerShown = trailerReady
+    && trailerVisible
+    && windowActive
+    && (trailerState === null || trailerState === 1);
+
+  // The playlist loop trick (loop=1&playlist=ID) makes YouTube render its
+  // previous/pause/next playlist bar. Listen to player state instead and seek
+  // back to zero on end, so the embed never shows playlist chrome.
+  useEffect(() => {
+    if (!inlineTrailer || !trailerId) return undefined;
+    const onMessage = (event: MessageEvent) => {
+      if (!event.origin.includes('youtube')) return;
+      let data: { event?: string; info?: { playerState?: number } };
+      try {
+        data = (typeof event.data === 'string' ? JSON.parse(event.data) : event.data);
+      } catch {
+        return;
+      }
+      if (data?.event !== 'infoDelivery') return;
+      const state = data.info?.playerState;
+      if (typeof state === 'number') setTrailerState(state);
+      // 0 = ended, 2 = paused. The frame is not clickable, so any pause came
+      // from focus loss: keep playing and loop without a playlist.
+      if (state === 0) {
+        sendTrailerCommand('seekTo', [0, true]);
+        sendTrailerCommand('playVideo');
+      } else if (state === 2) {
+        sendTrailerCommand('playVideo');
+      }
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [inlineTrailer, trailerId, sendTrailerCommand]);
+
+  // YouTube renders its pause/control overlay when the window loses focus.
+  // Hide the frame on blur, resume playback on focus, and only then fade it
+  // back in, so the overlay is never shown inside the media strip.
+  useEffect(() => {
+    if (!inlineTrailer) return undefined;
+    const onBlur = () => setWindowActive(false);
+    const onFocus = () => {
+      setWindowActive(false);
+      sendTrailerCommand('playVideo');
+      window.setTimeout(() => setWindowActive(true), 800);
+    };
+    window.addEventListener('blur', onBlur);
+    window.addEventListener('focus', onFocus);
+    return () => {
+      window.removeEventListener('blur', onBlur);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, [inlineTrailer, sendTrailerCommand]);
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -208,25 +314,59 @@ export default function DetailModal({ movie, onClose }: DetailModalProps) {
       }}
     >
       <div ref={dialogRef} className="detail dialog">
-        <div className="detail__hero">
-          {backdropSrc && (
+        <div className={`detail__media${trailerShown ? ' detail__media--trailer' : ''}`}>
+          {coverSrc && (
             <img
-              className="detail__bg"
-              src={backdropSrc}
+              className="detail__cover"
+              src={coverSrc}
               alt=""
               aria-hidden="true"
               decoding="async"
-              onError={() => setBackdropFailed(true)}
+              onError={() => setCoverFailed(true)}
             />
           )}
-          <div className="detail__hero-scrim" />
-          <button className="detail__close" onClick={onClose} aria-label="Close details">
-            <Icon name="x" style={{ fontSize: 'var(--icon-button)' }} />
-          </button>
+          {inlineTrailer && !trailerFailed && trailerId && !trailerOpen && (
+            <div className={`detail__trailer${trailerShown ? ' detail__trailer--ready' : ''}`}>
+              <iframe
+                ref={trailerFrameRef}
+                src={`https://www.youtube-nocookie.com/embed/${trailerId}?autoplay=1&mute=1&controls=0&modestbranding=1&rel=0&playsinline=1&enablejsapi=1&iv_load_policy=3&disablekb=1&fs=0&autohide=1`}
+                title={`${movie.title} trailer`}
+                allow="autoplay; encrypted-media; picture-in-picture"
+                tabIndex={-1}
+                onLoad={() => {
+                  setTrailerReady(true);
+                  postTrailer({ event: 'listening', id: 'dhakaflix-inline' });
+                  // The player can ignore messages sent before its bridge is
+                  // ready, so repeat once after the frame settles.
+                  window.setTimeout(
+                    () => postTrailer({ event: 'listening', id: 'dhakaflix-inline' }),
+                    900,
+                  );
+                }}
+              />
+            </div>
+          )}
+          <div className="detail__media-scrim" />
           <div className="detail__copy">
             <TitleLogo title={movie.title} logoUrl={usable ? metadata?.logo_url : null} size="detail" />
           </div>
+          {trailerShown && !trailerFailed && !trailerOpen && (
+            <button
+              className={`detail__trailer-mute${trailerMuted ? '' : ' detail__trailer-mute--on'}`}
+              onClick={toggleTrailerAudio}
+              aria-label={trailerMuted ? 'Unmute trailer' : 'Mute trailer'}
+              aria-pressed={!trailerMuted}
+            >
+              <Icon name="volume-2" style={{ fontSize: 'var(--icon-inline)' }} />
+              {trailerMuted ? 'Unmute' : 'Mute'}
+            </button>
+          )}
+          <button className="detail__close" onClick={onClose} aria-label="Close details">
+            <Icon name="x" style={{ fontSize: 'var(--icon-button)' }} />
+          </button>
         </div>
+
+        <div className="detail__panel">
 
         <div className="detail__body" aria-busy={showMetadataSkeleton}>
           <div className="detail__meta">
@@ -418,6 +558,7 @@ export default function DetailModal({ movie, onClose }: DetailModalProps) {
               )}
             </>
           )}
+        </div>
         </div>
 
         {toast && <div className="toast detail__toast" role="status" aria-live="polite">{toast}</div>}
