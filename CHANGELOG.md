@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.5] - 2026-12-02
+
+### Changed
+
+- Replaced the app icon with a glass charcoal tile, an off-white broken ring, and a play glyph centred on the tile by optical weight, all generated from the design tokens.
+- Rewrote the README around the 0.5 interface, the SQL-backed catalogue filters, OTA updates, user-data locations, and the release process.
+
 ## [0.5.3] - 2026-12-02
 
 ### Added
